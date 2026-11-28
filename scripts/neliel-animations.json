@@ -258,5 +258,44 @@
     "sha": "80432fb9357bcd8c8c5f5210469b3d0d425d3724",
     "bytes": 29216,
     "license": "CC0-1.0"
+  },
+  {
+    "id": "neliel_o_talking_4",
+    "name": "Conversazione 4",
+    "description": "Movimento di conversazione automatico",
+    "kind": "behavior",
+    "llmEnabled": false,
+    "repo": "Undi95/Hanami",
+    "rev": "5cf4afaac1ad8499d0890101a7c93762bf1dc8b0",
+    "path": "vrma/idle-talking-4.vrma",
+    "sha": "1efb72e67f95e57f4b368c90d492c76ac68e237d",
+    "bytes": 375796,
+    "license": "Apache-2.0"
+  },
+  {
+    "id": "neliel_o_talking_5",
+    "name": "Conversazione 5",
+    "description": "Movimento di conversazione automatico",
+    "kind": "behavior",
+    "llmEnabled": false,
+    "repo": "Undi95/Hanami",
+    "rev": "5cf4afaac1ad8499d0890101a7c93762bf1dc8b0",
+    "path": "vrma/idle-talking-5.vrma",
+    "sha": "4367cf1063325be792b6c89253d6fafa4f2d2dec",
+    "bytes": 586492,
+    "license": "Apache-2.0"
+  },
+  {
+    "id": "neliel_o_talking_7",
+    "name": "Conversazione 7",
+    "description": "Movimento di conversazione automatico",
+    "kind": "behavior",
+    "llmEnabled": false,
+    "repo": "Undi95/Hanami",
+    "rev": "5cf4afaac1ad8499d0890101a7c93762bf1dc8b0",
+    "path": "vrma/idle-talking-7.vrma",
+    "sha": "7a392ccedccad892ce7600af8b62aee0e886d54c",
+    "bytes": 495012,
+    "license": "Apache-2.0"
   }
 ]

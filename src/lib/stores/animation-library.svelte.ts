@@ -6,6 +6,7 @@ import {
 	parseAnimationMetadata,
 	resolveIdlePool,
 	BUILTIN_IDLES,
+	NELIEL_ANIMATIONS,
 	MAX_DESCRIPTION_LENGTH,
 	MAX_NAME_LENGTH,
 	type AnimationEntry,
@@ -36,7 +37,13 @@ function createAnimationLibraryStore() {
 	const playable = $derived(entries.filter((e) => e.kind !== 'idle'));
 	const idleCandidates = $derived(entries.filter((e) => e.kind !== 'emote'));
 	let base = $state<BaseBehavior>({ idlePool: [], thinkingId: null });
-	const idlePoolUrls = $derived(resolveIdlePool(base, idleCandidates, BUILTIN_IDLES.map((e) => e.url)));
+	const defaultIdles = [...BUILTIN_IDLES, ...NELIEL_ANIMATIONS.filter(e => e.kind === 'idle')];
+	let automaticBehavior = $state(browser ? localStorage.getItem('neliel-automatic-behavior') !== 'off' : true);
+	function setAutomaticBehavior(value: boolean) {
+		automaticBehavior = value;
+		if (browser) localStorage.setItem('neliel-automatic-behavior', value ? 'on' : 'off');
+	}
+	const idlePoolUrls = $derived(resolveIdlePool(base, idleCandidates, (automaticBehavior ? defaultIdles : BUILTIN_IDLES).map((e) => e.url)));
 	const thinkingUrl = $derived(base.thinkingId ? (entries.find((e) => e.id === base.thinkingId)?.url ?? null) : null);
 
 	let readyResolve: () => void = () => {};
@@ -199,6 +206,8 @@ function createAnimationLibraryStore() {
 		get thinkingUrl(): string | null {
 			return thinkingUrl;
 		},
+		get automaticBehavior() { return automaticBehavior; },
+		setAutomaticBehavior,
 		setIdlePool,
 		setThinkingId,
 		get enabledForLlm(): readonly AnimationEntry[] {

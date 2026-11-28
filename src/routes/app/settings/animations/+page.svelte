@@ -4,7 +4,7 @@
 	import { Button, Icon } from '$lib/components/ui';
 	import Select from '$lib/components/ui/Select.svelte';
 	import { animationLibraryStore } from '$lib/stores/animation-library.svelte';
-	import { BUILTIN_IDLES } from '$lib/stores/animation-library-parser';
+	import { BUILTIN_IDLES, NELIEL_ANIMATIONS } from '$lib/stores/animation-library-parser';
 
 	let fileInput = $state<HTMLInputElement>();
 	let uploading = $state(false);
@@ -16,7 +16,7 @@
 	const candidates = $derived(animationLibraryStore.idleCandidates);
 	const checkedIds = $derived.by(() => {
 		const ids = animationLibraryStore.base.idlePool.filter((id) => candidates.some((c) => c.id === id));
-		return ids.length > 0 ? ids : BUILTIN_IDLES.map((e) => e.id);
+		return ids.length > 0 ? ids : (animationLibraryStore.automaticBehavior ? [...BUILTIN_IDLES, ...NELIEL_ANIMATIONS.filter(e => e.kind === 'idle')] : BUILTIN_IDLES).map((e) => e.id);
 	});
 	let keepOneHint = $state(false);
 
@@ -32,7 +32,7 @@
 	}
 
 	const thinkingOptions = $derived([
-		{ value: 'none', label: 'None' },
+		{ value: 'none', label: 'Automatico / nessuno se disattivato' },
 		...[...candidates, ...builtinEntries].map((e) => ({ value: e.id, label: e.name }))
 	]);
 	const thinkingValue = $derived(
@@ -63,7 +63,11 @@
 		<p>Motions she can perform. Describe each one so she knows when to use it.</p>
 		<p>Play switches back to your companion to show the motion.</p>
 	</header>
-	<SettingsSection title="Base behavior" description="How she moves when nothing else is happening. Talking keeps the built-in motion.">
+	<SettingsSection title="Comportamento del personaggio" description="Movimenti locali automatici, senza consumare crediti API.">
+		<label class="pool-option">
+			<input type="checkbox" checked={animationLibraryStore.automaticBehavior} onchange={(e) => animationLibraryStore.setAutomaticBehavior(e.currentTarget.checked)} />
+			<span>Movimenti dinamici: ascolto, riflessione, conversazione e attesa</span>
+		</label>
 		<div class="setting-row">
 			<div class="setting-info">
 				<span class="setting-label" id="idle-pool-label">Idle pool</span>

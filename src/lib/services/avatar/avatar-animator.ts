@@ -32,6 +32,57 @@ export class AvatarAnimator {
 	private poseToken = 0;
 	private idleCycle: ReturnType<typeof setTimeout> | null = null;
 	private disposed = false;
+	private behaviorToken = 0;
+	private behaviorAction: THREE.AnimationAction | null = null;
+	private behaviorUrl: string | null = null;
+	private requestedBehavior: string | null = null;
+	private behaviorManaged = false;
+	private emoteDone: ((e: { action: THREE.AnimationAction }) => void) | null = null;
+	private clipCache = new Map<string, THREE.AnimationClip>();
+
+	// One base loop at a time; photo mode and explicit emotes always win.
+	setBehavior(url: string | null, force = false) {
+		this.behaviorManaged = true;
+		this.requestedBehavior = url;
+		if (this.disposed || this.emotePlaying || this.hooks.isPhotoActive()) return;
+		if (!force && url === this.behaviorUrl) return;
+		const token = ++this.behaviorToken;
+		if (!url) {
+			this.releaseBehavior();
+			if (this.idle) this.idle.reset().fadeIn(0.35).play();
+			return;
+		}
+		const cached = this.clipCache.get(url);
+		void (cached ? Promise.resolve(cached) : this.hooks.loadClip(url)).then(clip => {
+			if (this.disposed || token !== this.behaviorToken || this.emotePlaying || this.hooks.isPhotoActive()) return;
+			this.clipCache.set(url, clip);
+			const next = this.mixer.clipAction(clip);
+			if (this.behaviorAction && this.behaviorAction !== next) this.behaviorAction.fadeOut(0.35);
+			this.idle?.fadeOut(0.35);
+			this.talking?.fadeOut(0.35);
+			this.stopThinking(false);
+			next.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.35).play();
+			this.behaviorAction = next;
+			this.behaviorUrl = url;
+		}).catch(error => {
+			if (token !== this.behaviorToken || this.disposed) return;
+			console.warn('[avatar] behavior clip unavailable', url, error);
+			this.releaseBehavior();
+			if (!this.emotePlaying && !this.hooks.isPhotoActive()) this.idle?.reset().fadeIn(0.35).play();
+		});
+	}
+
+	private releaseBehavior() {
+		this.behaviorToken++;
+		this.behaviorAction?.fadeOut(0.25);
+		this.behaviorAction = null;
+		this.behaviorUrl = null;
+	}
+
+	private resumeBase() {
+		if (this.behaviorManaged && this.requestedBehavior) this.setBehavior(this.requestedBehavior, true);
+		else this.idle?.reset().fadeIn(0.3).play();
+	}
 
 	hooks: AnimatorHooks;
 
@@ -62,6 +113,7 @@ export class AvatarAnimator {
 			.loadClip(url)
 			.then((clip) => {
 				if (this.disposed) return;
+				if (crossfade && (this.emotePlaying || this.hooks.isPhotoActive() || this.requestedBehavior)) { this.scheduleIdleCycle(clip.duration); return; }
 				const action = this.mixer.clipAction(clip);
 				action.setLoop(THREE.LoopRepeat, Infinity);
 				if (crossfade) {
@@ -75,6 +127,7 @@ export class AvatarAnimator {
 				}
 				this.idle = action;
 				this.hooks.onIdleReady();
+				if (this.behaviorManaged && this.requestedBehavior) this.setBehavior(this.requestedBehavior, true);
 				this.scheduleIdleCycle(clip.duration);
 			})
 			.catch((error) => console.error('Error loading idle animation:', error));
@@ -86,7 +139,7 @@ export class AvatarAnimator {
 		const delay = duration * (1 + Math.random()) * 1000;
 		this.idleCycle = setTimeout(() => {
 			const busy =
-				this.hooks.isTalking() || this.hooks.isThinking() || this.emotePlaying || this.hooks.isPhotoActive();
+				this.hooks.isTalking() || this.hooks.isThinking() || !!this.requestedBehavior || this.emotePlaying || this.hooks.isPhotoActive();
 			if (busy) this.scheduleIdleCycle(duration);
 			else this.playNextIdle();
 		}, delay);
@@ -136,17 +189,26 @@ export class AvatarAnimator {
 	}
 
 	stopEmote() {
+		if (this.emoteDone) this.mixer.removeEventListener('finished', this.emoteDone);
+		this.emoteDone = null;
 		this.emote?.fadeOut(0.3);
+		this.emotePlaying = false;
+		this.emote = null;
 	}
 
 	// No emote requested: make sure the idle is running
 	clearEmote() {
 		this.emotePlaying = false;
 		this.emote = null;
-		if (this.idle && !this.idle.isRunning()) this.idle.reset().fadeIn(0.3).play();
+		if (this.behaviorManaged) this.resumeBase();
+		else if (this.idle && !this.idle.isRunning()) this.idle.reset().fadeIn(0.3).play();
 	}
 
 	playEmote(clip: THREE.AnimationClip, onFinished: () => void) {
+		this.stopEmote();
+		this.releaseBehavior();
+		this.talking?.fadeOut(0.2);
+		this.stopThinking(false);
 		const idle = this.idle;
 		idle?.fadeOut(0.2);
 		const action = this.mixer.clipAction(clip);
@@ -161,19 +223,23 @@ export class AvatarAnimator {
 		const onDone = (e: { action: THREE.AnimationAction }) => {
 			if (e.action !== action) return;
 			mixer.removeEventListener('finished', onDone);
+			this.emoteDone = null;
 			this.emotePlaying = false;
 			this.emote = null;
 			// clampWhenFinished keeps the last frame at full weight; release it
 			// or the idle blends against it and the arms hang between poses
 			action.fadeOut(0.3);
-			idle?.reset().fadeIn(0.3).play();
+			this.resumeBase();
 			onFinished();
 		};
+		this.emoteDone = onDone;
 		mixer.addEventListener('finished', onDone);
 	}
 
 	// Freeze the current stance on the way in
 	enterPhoto() {
+		this.releaseBehavior();
+		this.stopEmote();
 		this.talking?.fadeOut(0.2);
 		if (this.thinking) {
 			this.thinking.fadeOut(0.2);
@@ -196,7 +262,8 @@ export class AvatarAnimator {
 			this.pose = null;
 		}
 		if (this.idle) this.idle.paused = false;
-		if (resumeIdle) this.playNextIdle();
+		if (this.behaviorManaged && this.requestedBehavior) this.resumeBase();
+		else if (resumeIdle) this.playNextIdle();
 	}
 
 	selectPose(poseId: string | null) {
@@ -255,6 +322,9 @@ export class AvatarAnimator {
 
 	dispose() {
 		this.disposed = true;
+		this.releaseBehavior();
+		this.stopEmote();
+		this.clipCache.clear();
 		if (this.idleCycle) clearTimeout(this.idleCycle);
 		this.idleCycle = null;
 		this.mixer.stopAllAction();

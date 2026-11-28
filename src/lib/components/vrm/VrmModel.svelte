@@ -32,7 +32,10 @@
 		snapshotSpringBase,
 		type SpringBase
 	} from '$lib/services/avatar/vrm-setup';
-	import { untrack } from 'svelte';
+	import { untrack, onMount } from 'svelte';
+	import { sttStore } from '$lib/stores/stt.svelte';
+	import { chatDraftStore } from '$lib/stores/chat-draft.svelte';
+	import { selectAvatarBehavior, chooseBehaviorClip } from '$lib/engine/avatar-behavior';
 	import * as THREE from 'three';
 
 	interface Props {
@@ -71,7 +74,38 @@
 	// Talking animation plays when TTS is speaking OR when text-based talking is triggered
 	const shouldTalk = $derived(ttsStore.isSpeaking || vrmStore.isTalking);
 	// The wait before the first words, when the user picked a thinking clip
-	const shouldThink = $derived(vrmStore.isThinking && !!animationLibraryStore.thinkingUrl && !shouldTalk);
+	const shouldThink = $derived(vrmStore.isThinking && !shouldTalk);
+	let lastActivity = $state(Date.now());
+	let clock = $state(Date.now());
+	let variation = $state(0);
+	let foreground = $state(true);
+	const typing = $derived(chatDraftStore.draft.trim().length > 0);
+	const listening = $derived(sttStore.isListening || sttStore.isTranscribing);
+	const behavior = $derived(selectAvatarBehavior({ speaking: shouldTalk, thinking: shouldThink, listening, typing, inactiveMs: Math.max(0, clock - lastActivity) }));
+	let previousBehaviorUrl: string | null = null;
+	onMount(() => {
+		const activity = () => { lastActivity = Date.now(); clock = lastActivity; };
+		const visibility = () => { foreground = !document.hidden; if (foreground) activity(); };
+		document.addEventListener('pointerdown', activity);
+		document.addEventListener('keydown', activity);
+		document.addEventListener('visibilitychange', visibility);
+		visibility();
+		let ticks = 0;
+		const timer = setInterval(() => {
+			if (document.hidden) return;
+			clock = Date.now();
+			if (++ticks % 8 === 0) variation++;
+		}, 1000);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('pointerdown', activity);
+			document.removeEventListener('keydown', activity);
+			document.removeEventListener('visibilitychange', visibility);
+		};
+	});
+	$effect(() => {
+		if (shouldTalk || shouldThink || listening || typing) lastActivity = Date.now();
+	});
 	// Resting face from her tracked mood; photo mode hands the face to the user
 	const moodTarget = $derived(
 		displayStore.moodExpressions && !photomodeStore.active
@@ -239,35 +273,39 @@
 		lipSyncAnalyzer.setAnalyser(ttsStore.currentAnalyser);
 	});
 
-	// Switch between idle and talking animations based on speaking/talking state
+	// Single owner for the base body animation. No background API calls.
 	$effect(() => {
-		const speaking = shouldTalk;
-		// Don't switch mid-emote or before the model loads. A held photo pose
-		// must not be stomped by TTS either; exit restores the loop.
-		if (!animator || animator.emotePlaying || photomodeStore.active) return;
-		animator.setTalking(speaking);
-	});
-
-	// Thinking: loops the user's pick while the reply is on its way. Same fades
-	// as talking; if talking starts, the effect above takes over the idle.
-	$effect(() => {
-		const think = shouldThink;
-		if (photomodeStore.active) return;
+		const state = behavior;
+		const ready = idleReady;
+		const photo = photomodeStore.active;
+		const active = currentAnimation;
+		const visible = foreground;
+		const override = animationLibraryStore.thinkingUrl;
+		const automatic = animationLibraryStore.automaticBehavior;
+		// Rotate long-running speaking and waiting loops every eight seconds.
+		if (state === 'speaking' || state === 'waiting') variation;
+		if (!ready || !visible || photo || active) return;
 		untrack(() => {
-			const url = animationLibraryStore.thinkingUrl;
 			if (!animator || animator.emotePlaying) return;
-			if (!think) animator.stopThinking(!shouldTalk);
-			else if (url) animator.startThinking(url);
+			const url = automatic
+				? chooseBehaviorClip(state, previousBehaviorUrl, Math.random, override)
+				: state === 'speaking' ? vrmStore.talkingAnimationUrl : state === 'thinking' ? override : null;
+			previousBehaviorUrl = url;
+			animator.setBehavior(url);
 		});
 	});
 
 	// Play emote animations when currentAnimation changes
 	$effect(() => {
 		const animId = currentAnimation;
+		const photo = photomodeStore.active;
 		if (!idleReady) return;
+		if (photo) { if (animId) vrmStore.setCurrentAnimation(null); return; }
 		if (!animator) return;
 
 		animator.stopEmote();
+		if (emoteFace) vrm?.expressionManager?.setValue(emoteFace, 0);
+		emoteFace = null;
 		if (!animId) {
 			animator.clearEmote();
 			return;
@@ -283,14 +321,16 @@
 			return;
 		}
 
+		const requestedAnimator = animator;
+		let cancelled = false;
 		loadVrmAnimation(animationData.url)
 			.then((vrmAnimation) => {
 				untrack(() => {
-					if (!vrm || !animator) return;
+					if (cancelled || !vrm || !animator || animator !== requestedAnimator || vrmStore.currentAnimation !== animId || photomodeStore.active) return;
 					const target = vrm;
-					const happyExpr = findHappyExpression(
+					const happyExpr = /happy|dance|vrma_02|vrma_03/i.test(animationData.id) ? findHappyExpression(
 						target.expressionManager?.expressions.map((e) => e.expressionName) ?? []
-					);
+					) : null;
 					animator.playEmote(createVRMAnimationClip(vrmAnimation, target), () => {
 						if (happyExpr) target.expressionManager?.setValue(happyExpr, 0);
 						emoteFace = null;
@@ -304,8 +344,9 @@
 			})
 			.catch((error) => {
 				console.error('Error loading emote animation:', error);
-				if (vrmStore.currentAnimation === animId) vrmStore.setCurrentAnimation(null);
+				if (!cancelled && vrmStore.currentAnimation === animId) vrmStore.setCurrentAnimation(null);
 			});
+		return () => { cancelled = true; };
 	});
 
 	// Load VRM when URL changes
