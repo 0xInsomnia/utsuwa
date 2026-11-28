@@ -218,3 +218,36 @@ test('leaving photo mode fades the pose out and cycles to a fresh idle', async (
 	await flush();
 	assert.notEqual(animator.idle, first);
 });
+
+test('managed behavior resumes after explicit emote without mixing base loops', async () => {
+	const { animator } = setup();
+	animator.start(null);
+	await flush();
+	animator.setBehavior('listen');
+	await flush();
+	animator.update(0.4);
+	near(weight(animator.idle), 0);
+	animator.playEmote(clip('wave', 1), () => {});
+	animator.setBehavior('talk-new');
+	animator.update(1);
+	await flush();
+	animator.update(0.4);
+	near(weight(animator.idle), 0);
+	animator.setBehavior(null);
+	animator.update(0.4);
+	near(weight(animator.idle), 1);
+});
+
+test('a late behavior load cannot play after returning to idle', async () => {
+	const { animator } = setup();
+	animator.start(null);
+	await flush();
+	const pending = deferred<THREE.AnimationClip>();
+	animator.hooks.loadClip = () => pending.promise;
+	animator.setBehavior('think');
+	animator.setBehavior(null);
+	pending.resolve(clip('think'));
+	await flush();
+	animator.update(0.4);
+	near(weight(animator.idle), 1);
+});

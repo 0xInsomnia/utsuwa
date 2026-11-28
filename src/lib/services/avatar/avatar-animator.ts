@@ -43,9 +43,10 @@ export class AvatarAnimator {
 	// One base loop at a time; photo mode and explicit emotes always win.
 	setBehavior(url: string | null, force = false) {
 		this.behaviorManaged = true;
+		const previousRequest = this.requestedBehavior;
 		this.requestedBehavior = url;
 		if (this.disposed || this.emotePlaying || this.hooks.isPhotoActive()) return;
-		if (!force && url === this.behaviorUrl) return;
+		if (!force && url === this.behaviorUrl && url === previousRequest) return;
 		const token = ++this.behaviorToken;
 		if (!url) {
 			this.releaseBehavior();

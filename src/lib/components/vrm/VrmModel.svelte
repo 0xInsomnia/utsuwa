@@ -94,6 +94,7 @@
 		const timer = setInterval(() => {
 			if (document.hidden) return;
 			clock = Date.now();
+			if (shouldTalk || shouldThink || listening || typing) lastActivity = clock;
 			if (++ticks % 8 === 0) variation++;
 		}, 1000);
 		return () => {

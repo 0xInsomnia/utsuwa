@@ -68,7 +68,7 @@ jobs:
       - name: Bundle and verify Neliel VRMA motion pack
         run: python3 scripts/fetch-neliel-animations.py
       - name: Test animation registry
-        run: node --test --experimental-strip-types src/lib/stores/animation-library-parser.test.ts
+        run: node --test --experimental-strip-types src/lib/stores/animation-library-parser.test.ts src/lib/engine/avatar-behavior.test.ts src/lib/services/avatar/avatar-animator.test.ts
       - name: Initialize Android project
         run: pnpm exec tauri android init --ci --skip-targets-install
       - name: Build ARM64 debug APK
