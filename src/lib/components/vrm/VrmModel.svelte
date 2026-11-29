@@ -372,6 +372,7 @@
 		// Capture the model this load belongs to, so a fast switch can't save this
 		// render under a different model's id.
 		const loadModelId = vrmGalleryStore.activeModelId;
+		const wardrobeModelId = vrmGalleryStore.tempModelActive ? null : loadModelId;
 
 		// Invalidate this load if the URL changes or the component unmounts
 		// before the loader finishes, so a slow load can't clobber a newer one
@@ -419,7 +420,7 @@
 				vrm = loadedVrm;
 				group = loadedVrm.scene;
 				animator = createAnimator(loadedVrm);
-				vrmStore.setVrm(loadedVrm);
+				vrmStore.setVrm(loadedVrm, wardrobeModelId);
 				vrmStore.setLoading(false);
 
 				// Start the looping idle and pre-load the talking clip

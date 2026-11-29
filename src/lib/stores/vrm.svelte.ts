@@ -1,3 +1,5 @@
+import { browser } from '$app/environment';
+import { protectedMesh, garmentLayer, wardrobeColor, restoreWardrobePart, type SavedWardrobePart } from '$lib/engine/wardrobe-profile';
 import type { VRM } from '@pixiv/three-vrm';
 import type { Mesh } from 'three';
 import type { TouchZone } from '$lib/engine/photo-reactions';
@@ -55,13 +57,23 @@ function createVrmStore() {
 
 	// All wardrobe operations use the same live mesh registry. Permissions
 	// are session/model-specific and never carried onto an unrelated avatar.
-	type AvatarPart = { mesh: Mesh; id: string; label: string; alias: string; visible: boolean; initial: boolean; allowed: boolean };
+	type AvatarPart = { mesh: Mesh; id: string; stableKey: string; label: string; alias: string; visible: boolean; initial: boolean; allowed: boolean };
 	type AppearanceChange = { label: string; visible: boolean; source: 'user' | 'avatar' };
 	let avatarParts = $state.raw<AvatarPart[]>([]);
-	let wardrobeEnabled = $state(false);
+	const enabledKey = 'neliel-wardrobe-enabled-v2';
+	const autonomousKey = 'neliel-wardrobe-autonomous-v2';
+	let wardrobeEnabled = $state(!browser || localStorage.getItem(enabledKey) !== 'off');
+	let modelWardrobeKey: string | null = null;
+	function persistWardrobeParts() {
+		if (!browser || !modelWardrobeKey) return;
+		try {
+			const parts = Object.fromEntries(avatarParts.map(p => [p.stableKey, {alias:p.alias,allowed:p.allowed}]));
+			localStorage.setItem(modelWardrobeKey, JSON.stringify(parts));
+		} catch (error) { console.warn('[wardrobe] could not save preferences',error); }
+	}
 	let wardrobeActionStatus = $state('Nessuna azione AI eseguita');
 	function setWardrobeActionStatus(value: string) { wardrobeActionStatus = value; }
-	let wardrobeAutonomous = $state(false);
+	let wardrobeAutonomous = $state(!browser || localStorage.getItem(autonomousKey) !== 'off');
 	let wardrobeReactions = $state(false);
 	let wardrobeVision = $state(false);
 	let visionStatus = $state('Non attiva');
@@ -101,24 +113,25 @@ function createVrmStore() {
 
 	function setWardrobeEnabled(value: boolean) {
 		wardrobeEnabled = value;
-		if (!value) wardrobeAutonomous = false;
+		if (browser) localStorage.setItem(enabledKey, value ? 'on' : 'off');
 	}
 	function setWardrobeAutonomous(value: boolean) {
-		wardrobeAutonomous = wardrobeEnabled && value;
+		wardrobeAutonomous = value;
+		if (browser) localStorage.setItem(autonomousKey, value ? 'on' : 'off');
 	}
 	function setWardrobeReactions(value: boolean) {
 		wardrobeReactions = value;
 		wardrobeNotice = null;
 	}
 	function setPartAllowed(id: string, allowed: boolean) {
-		avatarParts = avatarParts.map(part => part.id === id ? { ...part, allowed } : part);
+		avatarParts = avatarParts.map(part => part.id === id ? { ...part, allowed: allowed && !isBulkProtected(part) } : part);
+		persistWardrobeParts();
 	}
 
 	// Bulk permissions never change mesh visibility. Protect recognizable
 	// anatomical meshes; ambiguous mesh names require a deliberate filtered selection.
 	function isBulkProtected(part: AvatarPart): boolean {
-		const words = part.label.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[_./-]+/g, ' ');
-		return /\b(body|skin|face|head|hair|eye|eyes|eyebrow|eyelash|teeth|tongue|hands|hand|nude|base|corpo|viso|capelli|occhi)\d*\b/.test(words);
+		return protectedMesh(part.label);
 	}
 	function getBulkWardrobeCandidates(ids?: string[], identifiedOnly = true): string[] {
 		const selected = ids ? new Set(ids) : null;
@@ -130,10 +143,12 @@ function createVrmStore() {
 		const selected = new Set(ids);
 		avatarParts = avatarParts.map(part => selected.has(part.id) && (!allowed || !isBulkProtected(part))
 			? { ...part, allowed } : part);
+		persistWardrobeParts();
 	}
 	function setPartAlias(id: string, alias: string) {
 		clearAppearanceObservation();
 		avatarParts = avatarParts.map(part => part.id === id ? { ...part, alias: cleanLabel(alias) } : part);
+		persistWardrobeParts();
 	}
 	function recordAppearanceChange(label: string, visible: boolean, source: 'user' | 'avatar' = 'user') {
 		clearAppearanceObservation();
@@ -147,7 +162,7 @@ function createVrmStore() {
 	}
 	function setPartVisible(id: string, visible: boolean, source: 'user' | 'avatar' = 'user') {
 		const part = avatarParts.find(item => item.id === id);
-		if (!part || !vrm || (source === 'avatar' && (!wardrobeEnabled || !part.allowed))) return false;
+		if (!part || !vrm || (source === 'avatar' && (!wardrobeEnabled || !part.allowed || isBulkProtected(part)))) return false;
 		if (part.mesh.visible === visible) return effectiveVisibility(part) === visible;
 		part.mesh.visible = visible;
 		avatarParts = avatarParts.map(item => item.id === id ? { ...item, visible } : item);
@@ -167,8 +182,11 @@ function createVrmStore() {
 		if (changed.some(part => part.allowed)) publishWardrobeNotice('The user restored the original outfit visibility. React naturally and briefly if appropriate.');
 	}
 	function getWardrobeTargets() {
-		return avatarParts.filter(part => part.allowed).map(part => ({
-			id: part.id, label: displayLabel(part), visible: effectiveVisibility(part)
+		return avatarParts.filter(part => part.allowed && !isBulkProtected(part)).map(part => ({
+			id: part.id, label: displayLabel(part), visible: effectiveVisibility(part),
+			layer: garmentLayer(part.alias || part.label), colorHint: wardrobeColor(part.alias || part.label),
+			// A garment name is an inference; explicit user labels are more reliable.
+			identified: !!part.alias || garmentLayer(part.label) !== 'unknown'
 		}));
 	}
 	// Conservative hints from ordinary garment words in authored mesh names.
@@ -196,7 +214,12 @@ function createVrmStore() {
 			[/\b(scarf|sciarpa)\d*\b/, 'sciarpa'],
 			[/\b(belt|cintura)\d*\b/, 'cintura'],
 			[/\b(necklace|collana)\d*\b/, 'collana'],
-			[/\b(earring|earrings|orecchini)\d*\b/, 'orecchini']
+			[/\b(earring|earrings|orecchini)\d*\b/, 'orecchini'],
+			[/\b(top|canotta|tanktop)\d*\b/, 'top'],
+			[/\b(bodysuit|leotard|swimsuit|costume)\d*\b/, 'costume'],
+			[/\b(tights|stockings|pantyhose|collant|calze)\d*\b/, 'calze'],
+			[/\b(choker|collarino)\d*\b/, 'collarino'],
+			[/\b(bracelet|bracciale)\d*\b/, 'bracciale']
 		];
 		const matches = patterns.filter(([pattern]) => pattern.test(words));
 		return matches.length === 1 ? matches[0][1] : '';
@@ -249,15 +272,18 @@ function createVrmStore() {
 		].join('\n');
 	}
 
-	function setVrm(instance: VRM | null) {
+	function setVrm(instance: VRM | null, modelId: string | null = null) {
 		clearAppearanceObservation();
 		appearanceChanges = [];
 		visionStatus = wardrobeVision ? 'Nuovo modello: in attesa di analisi' : 'Non attiva';
 		wardrobeNotice = null;
 		wardrobeActionStatus = 'Nessuna azione AI eseguita';
-		wardrobeEnabled = false;
-		wardrobeAutonomous = false;
 		wardrobeReactions = false;
+		modelWardrobeKey = instance && modelId ? 'neliel-wardrobe-model-v2:' + modelId : null;
+		let saved: Record<string, SavedWardrobePart> = {};
+		if (browser && modelWardrobeKey) {
+			try { saved = JSON.parse(localStorage.getItem(modelWardrobeKey) || '{}') || {}; } catch { saved = {}; }
+		}
 		const parts: AvatarPart[] = [];
 		instance?.scene.traverse(object => {
 			const mesh = object as Mesh;
@@ -266,7 +292,9 @@ function createVrmStore() {
 			const materialNames = materials.map(material => material?.name).filter(Boolean).join(', ');
 			const name = mesh.name || mesh.parent?.name || 'Mesh';
 			const label = materialNames && materialNames !== name ? name + ' / ' + materialNames : name;
-			parts.push({ mesh, id: mesh.uuid, label, alias: '', visible: mesh.visible, initial: mesh.visible, allowed: false });
+			const stableKey = parts.length + ':' + label;
+			const prefs = restoreWardrobePart(label, saved[stableKey]);
+			parts.push({ mesh, id: mesh.uuid, stableKey, label, alias: cleanLabel(prefs.alias), visible: mesh.visible, initial: mesh.visible, allowed: prefs.allowed });
 		});
 		avatarParts = parts;
 		vrm = instance;
@@ -439,7 +467,7 @@ function createVrmStore() {
 		get wardrobeEnabled() { return wardrobeEnabled; },
 		get wardrobeActionStatus() { return wardrobeActionStatus; },
 		setWardrobeActionStatus,
-		get wardrobeAutonomous() { return wardrobeAutonomous; },
+		get wardrobeAutonomous() { return wardrobeEnabled && wardrobeAutonomous; },
 		get wardrobeReactions() { return wardrobeReactions; },
 		get wardrobeNotice() { return wardrobeNotice; },
 		get wardrobeVision() { return wardrobeVision; },

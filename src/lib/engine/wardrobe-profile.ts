@@ -1,0 +1,37 @@
+// Conservative local wardrobe classification; material colors are hints, not visual observations.
+export const wardrobeWords = (s: string) => s.replace(/([a-z])([A-Z])/g,'$1 $2').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[_./-]+/g,' ');
+export function protectedMesh(label: string) {
+	return /\b(body|skin|face|head|hair|eye|eyes|eyebrow|eyelash|teeth|tongue|hands|hand|nude|base|corpo|viso|capelli|occhi|ear|ears|eyebrows|eyelashes|scalp|mouth|nose)\d*\b/.test(wardrobeWords(label));
+}
+const types = [
+	['outer', /\b(jacket|blazer|giacca|coat|cappotto|hoodie|felpa|cardigan|sweater|maglione)\d*\b/],
+	['upper', /\b(t shirt|tshirt|tee|maglietta|shirt|blouse|camicia|top|canotta|tanktop)\d*\b/],
+	['lower', /\b(skirt|gonna|pants|trousers|jeans|pantaloni|shorts|pantaloncini)\d*\b/],
+	['full', /\b(dress|vestito|abito|bodysuit|leotard|jumpsuit|swimsuit|costume)\d*\b/],
+	['footwear', /\b(shoe|shoes|sneakers|scarpe|boot|boots|stivali)\d*\b/],
+	['hosiery', /\b(sock|socks|calzini|tights|stockings|pantyhose|collant|calze)\d*\b/],
+	['accessory', /\b(hat|cap|cappello|glasses|occhiali|glove|gloves|guanti|scarf|sciarpa|belt|cintura|necklace|collana|earring|earrings|orecchini|choker|collarino|bracelet|bracciale|ribbon|fiocco)\d*\b/]
+] as const;
+export type GarmentLayer = typeof types[number][0] | 'unknown';
+export function garmentLayer(label: string): GarmentLayer {
+	const q = wardrobeWords(label);
+	const matches = types.filter(([,pattern]) => pattern.test(q));
+	return matches.length === 1 ? matches[0][0] : 'unknown';
+}
+export function defaultWardrobePermission(label: string): boolean {
+	return !protectedMesh(label) && garmentLayer(label) !== 'unknown';
+}
+export function wardrobeColor(label: string): string | null {
+	const q = wardrobeWords(label);
+	const colors = [['nero',/black|nero|nera/],['bianco',/white|bianco|bianca/],['rosso',/red|rosso|rossa/],['blu',/blue|blu/],['viola',/purple|violet|viola/],['rosa',/pink|rosa/],['verde',/green|verde/],['grigio',/gray|grey|grigio|grigia/],['marrone',/brown|marrone/]] as const;
+	const hits=colors.filter(([,p])=>q.split(/\s+/).some(word=>new RegExp('^(?:'+p.source+')$').test(word)));
+	return hits.length===1 ? hits[0][0] : null;
+}
+export function wardrobeIntent(text: string): boolean {
+	const q=wardrobeWords(text);
+	return /\b(cambiati|cambiarti|vestiti|vestirti|vestiamoci|outfit|look|abbigliamento|guardaroba|abbin\w*|indoss\w*|rimett\w*|toglit\w*|mettiti)\b/.test(q) || /\b(hai|sei|ti senti|avrai|fa)\s+(?:troppo\s+|molto\s+)?(?:caldo|freddo)\b/.test(q) || /\b(?:qualcosa|vestiti|abiti)\s+(?:di\s+)?(?:comodo|comodi|elegante|leggero|pesante)\b/.test(q);
+}
+export type SavedWardrobePart = { alias: string; allowed: boolean };
+export function restoreWardrobePart(label: string, saved?: SavedWardrobePart): SavedWardrobePart {
+	return {alias: typeof saved?.alias==='string' ? saved.alias.slice(0,100) : '',allowed: !protectedMesh(label) && (typeof saved?.allowed==='boolean' ? saved.allowed : defaultWardrobePermission(label))};
+}
