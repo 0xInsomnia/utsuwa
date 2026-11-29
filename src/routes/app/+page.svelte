@@ -65,6 +65,12 @@
 	// Info modal state
 	let showInfoModal = $state(false);
 	let showBoard = $state(false);
+	// Start in protected chat mode every session. Only an explicit tap enables free time.
+	let freeTime = $state(false);
+	const freeTimeAllowed = $derived(freeTime && !chatStore.isLoading && !photomodeStore.active && !showOnboarding && !showInfoModal && !showBoard && !events.activeEvent);
+	$effect(() => {
+		if (chatStore.isLoading || photomodeStore.active || showOnboarding || events.activeEvent) freeTime = false;
+	});
 	// Her impression from the latest turn, attached to a kept photo as its note.
 	let lastNewMemory: string | undefined;
 
@@ -107,7 +113,7 @@
 
 	const showBubble = $derived(displayStore.chatDisplayMode === 'bubble');
 	const windowMode = $derived(displayStore.chatDisplayMode === 'sidebar');
-	const dockedChat = $derived(windowMode && !photomodeStore.active);
+	const dockedChat = $derived(windowMode && !photomodeStore.active && !freeTime);
 	let availableHeight = $state(0);
 	let frameWidth = $state(0);
 	let frameHeight = $state(0);
@@ -209,6 +215,11 @@
 
 <div class="app-container">
 	<div class="wake-status"><WakeLockIndicator /></div>
+	{#if !photomodeStore.active && !showOnboarding}
+		<button class="btn btn-secondary neliel-free-toggle" aria-pressed={freeTime} disabled={chatStore.isLoading && !freeTime} onclick={() => (freeTime = !freeTime)}>
+			{freeTime ? 'Torna alla chat' : 'Tempo libero'}
+		</button>
+	{/if}
 {#if !photomodeStore.active}
 		<TopLeftButtons onOpenMemoryGraph={() => goto(localPath('app', '/settings/memory?view=graph'))} onBoardClick={() => showBoard = true} />
 		<TopRightButtons
@@ -258,7 +269,7 @@
 				class:is-loading={vrmStore.isLoading || !vrmGalleryStore.modelUrl}
 				style:filter={photoFilterCss}
 			>
-				<VrmScene framing={{ width: frameWidth, height: frameHeight, left: displayStore.sidebarPosition === 'left' }} />
+				<VrmScene autonomous={freeTimeAllowed} framing={{ width: frameWidth, height: frameHeight, left: displayStore.sidebarPosition === 'left' }} />
 			</div>
 
 			{#if photomodeStore.active && photomodeStore.vignette}
@@ -280,7 +291,7 @@
 
 		<!-- Hidden (not unmounted) during photo mode so component-local state
 		     like a typed chat draft survives the session -->
-		<div style:display={photomodeStore.active ? 'none' : 'contents'}>
+		<div style:display={photomodeStore.active || freeTime ? 'none' : 'contents'}>
 			<!-- Floating Stat Indicators -->
 			<FloatingStatIndicators />
 
@@ -464,5 +475,6 @@
 		}
 	}
 
+	.neliel-free-toggle { position: fixed; top: 4.65rem; left: 1rem; z-index: 47; font-size: .8rem; min-height: 36px; }
 	.wake-status { position: fixed; top: 68px; left: 1rem; z-index: 46; }
 </style>

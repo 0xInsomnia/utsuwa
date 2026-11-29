@@ -15,9 +15,10 @@
 		locked?: boolean;
 		overlay?: boolean;
 		framing?: ChatFrame;
+		autonomous?: boolean;
 	}
 
-	let { centered = false, locked = false, overlay = false, framing }: Props = $props();
+	let { centered = false, locked = false, overlay = false, framing, autonomous = false }: Props = $props();
 	let mounted = $state(false);
 	let webglError = $state(false);
 
@@ -89,7 +90,7 @@
 				onsessionstart={() => arStore.setActive(true)}
 				onsessionend={() => arStore.setActive(false)}
 			/>
-			<Scene {centered} {locked} {overlay} {framing} />
+			<Scene {centered} {locked} {overlay} {framing} {autonomous} />
 		</Canvas>
 	{:else if webglError}
 		<div class="vrm-scene-fallback">

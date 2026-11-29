@@ -61,9 +61,10 @@
 		locked?: boolean;
 		overlay?: boolean;
 		framing?: ChatFrame;
+		autonomous?: boolean;
 	}
 
-	let { centered = false, locked = false, overlay = false, framing }: Props = $props();
+	let { centered = false, locked = false, overlay = false, framing, autonomous = false }: Props = $props();
 
 	const modelUrl = $derived(vrmGalleryStore.modelUrl);
 
@@ -456,7 +457,7 @@
 <!-- VRM Model, wrapped so AR placement can move/scale it without remounting -->
 <T.Group bind:ref={modelRoot}>
 	{#if modelUrl}
-		<VrmModel url={modelUrl} />
+		<VrmModel url={modelUrl} autonomous={autonomous && !overlay && !$isPresenting} />
 	{/if}
 </T.Group>
 

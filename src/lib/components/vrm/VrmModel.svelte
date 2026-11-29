@@ -36,13 +36,16 @@
 	import { sttStore } from '$lib/stores/stt.svelte';
 	import { chatDraftStore } from '$lib/stores/chat-draft.svelte';
 	import { selectAvatarBehavior, chooseBehaviorClip } from '$lib/engine/avatar-behavior';
+	import { advanceRoutine, routineUrl, type RoutineState } from '$lib/engine/avatar-routine';
+	import { chatStore } from '$lib/stores/chat.svelte';
 	import * as THREE from 'three';
 
 	interface Props {
 		url: string;
+		autonomous?: boolean;
 	}
 
-	let { url }: Props = $props();
+	let { url, autonomous = false }: Props = $props();
 	let vrm = $state<VRM | null>(null);
 	let group = $state<THREE.Group | null>(null);
 	// Created with each model; the mixer and every clip on it belong to it
@@ -81,10 +84,19 @@
 	let foreground = $state(true);
 	const typing = $derived(chatDraftStore.draft.trim().length > 0);
 	const listening = $derived(sttStore.isListening || sttStore.isTranscribing);
-	const behavior = $derived(selectAvatarBehavior({ speaking: shouldTalk, thinking: shouldThink, listening, typing, inactiveMs: Math.max(0, clock - lastActivity) }));
+	const behavior = $derived(selectAvatarBehavior({ speaking: shouldTalk, thinking: shouldThink, listening, typing, inactiveMs: autonomous ? Math.max(0, clock - lastActivity) : 0 }));
 	let previousBehaviorUrl: string | null = null;
+	let routine = $state.raw<RoutineState | null>(null);
+	const routineAllowed = $derived(autonomous && foreground && idleReady && animationLibraryStore.automaticBehavior &&
+		!photomodeStore.active && !chatStore.isLoading && !shouldTalk && !shouldThink && !listening && !currentAnimation);
+	const activeRoutineUrl = $derived(routineAllowed ? routineUrl(routine) : null);
+	$effect(() => {
+		const now = clock;
+		const allowed = routineAllowed;
+		untrack(() => { routine = advanceRoutine(routine, now, allowed); });
+	});
 	onMount(() => {
-		const activity = () => { lastActivity = Date.now(); clock = lastActivity; };
+		const activity = () => { lastActivity = Date.now(); clock = lastActivity; routine = null; };
 		const visibility = () => { foreground = !document.hidden; if (foreground) activity(); };
 		document.addEventListener('pointerdown', activity);
 		document.addEventListener('keydown', activity);
@@ -283,14 +295,15 @@
 		const visible = foreground;
 		const override = animationLibraryStore.thinkingUrl;
 		const automatic = animationLibraryStore.automaticBehavior;
+		const activityUrl = activeRoutineUrl;
 		// Rotate long-running speaking and waiting loops every eight seconds.
-		if (state === 'speaking' || state === 'waiting') variation;
+		if (!activityUrl && (state === 'speaking' || state === 'waiting')) variation;
 		if (!ready || !visible || photo || active) return;
 		untrack(() => {
 			if (!animator || animator.emotePlaying) return;
-			const url = automatic
+			const url = activityUrl ?? (automatic
 				? chooseBehaviorClip(state, previousBehaviorUrl, Math.random, override)
-				: state === 'speaking' ? vrmStore.talkingAnimationUrl : state === 'thinking' ? override : null;
+				: state === 'speaking' ? vrmStore.talkingAnimationUrl : state === 'thinking' ? override : null);
 			previousBehaviorUrl = url;
 			animator.setBehavior(url);
 		});
@@ -448,6 +461,7 @@
 			animator?.dispose();
 			animator = null;
 			idleReady = false;
+			routine = null;
 			if (vrm) {
 				// Frees geometries, materials, and textures (manual traverse missed textures)
 				VRMUtils.deepDispose(vrm.scene);
