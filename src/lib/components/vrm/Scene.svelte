@@ -13,6 +13,7 @@
 		Vector2,
 		Raycaster,
 		PerspectiveCamera,
+		OrthographicCamera,
 		Group
 	} from 'three';
 	import type { VRM } from '@pixiv/three-vrm';
@@ -93,20 +94,47 @@
 		// Independent low-resolution capture for opted-in avatar awareness.
 		// Capture only the WebGL scene, never the UI, camera or user's photos.
 		const unregisterAvatarCapture = vrmStore.registerAvatarCapture(async () => {
-			if (!renderer || !scene || !camera.current || !vrmStore.vrm || renderer.xr.isPresenting) return null;
+			const avatar = vrmStore.vrm;
+			const liveCamera = camera.current;
+			if (!renderer || !scene || !liveCamera || !avatar || renderer.xr.isPresenting) return null;
 			const source = renderer.domElement;
 			if (!source.width || !source.height) return null;
-			renderer.render(scene, camera.current);
 			const canvas = document.createElement('canvas');
-			const scale = Math.min(1, 768 / Math.max(source.width, source.height));
-			canvas.width = Math.max(1, Math.round(source.width * scale));
-			canvas.height = Math.max(1, Math.round(source.height * scale));
+			canvas.width = 768;
+			canvas.height = 512;
 			const context = canvas.getContext('2d');
 			if (!context) return null;
 			context.fillStyle = '#bfc3cc';
 			context.fillRect(0, 0, canvas.width, canvas.height);
-			context.drawImage(source, 0, 0, canvas.width, canvas.height);
-			return new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+			avatar.scene.updateWorldMatrix(true, true);
+			const box = new Box3().setFromObject(avatar.scene);
+			if (box.isEmpty()) return null;
+			const center = box.getCenter(new Vector3());
+			const dimensions = box.getSize(new Vector3());
+			const h = Math.max(dimensions.y, 0.1);
+			const head = avatar.humanoid.getNormalizedBoneNode('head')?.getWorldPosition(new Vector3());
+			const ratio = source.width / source.height;
+			// A temporary camera renders independent of the user's zoom and pan.
+			// Crop the center to each panel's aspect; never change live camera state.
+			function panel(target: Vector3, vertical: number, x: number, width: number, height: number) {
+				const panelRatio = width / height;
+				const half = vertical / 2 * Math.max(1, panelRatio / ratio);
+				const view = new OrthographicCamera(-half * ratio, half * ratio, half, -half, 0.01, Math.max(100, h * 20));
+				view.position.copy(target).add(new Vector3(0, 0, Math.max(4, h * 3)));
+				view.lookAt(target);
+				renderer.render(scene, view);
+				const cropWidth = Math.min(source.width, source.height * panelRatio);
+				const cropHeight = Math.min(source.height, source.width / panelRatio);
+				context!.drawImage(source, (source.width-cropWidth)/2, (source.height-cropHeight)/2, cropWidth, cropHeight, x, 0, width, height);
+			}
+			try {
+				panel(center, Math.max(h * 1.16, dimensions.x * 1.12 / (384/512)), 0, 384, 512);
+				const portrait = head ? head.clone().add(new Vector3(0, h * 0.055, 0)) : center.clone().add(new Vector3(0, h * 0.32, 0));
+				panel(portrait, h * 0.36, 384, 384, 512);
+			} finally {
+				renderer.render(scene, liveCamera);
+			}
+			return new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
 		});
 
 		const unregisterCapture = photomodeStore.registerCapture(async (options: CaptureOptions) => {
