@@ -82,7 +82,7 @@
 	let clock = $state(Date.now());
 	let variation = $state(0);
 	let foreground = $state(true);
-	const typing = $derived(chatDraftStore.draft.trim().length > 0);
+	const typing = $derived(!autonomous && chatDraftStore.draft.trim().length > 0);
 	const listening = $derived(sttStore.isListening || sttStore.isTranscribing);
 	const behavior = $derived(selectAvatarBehavior({ speaking: shouldTalk, thinking: shouldThink, listening, typing, inactiveMs: autonomous ? Math.max(0, clock - lastActivity) : 0 }));
 	let previousBehaviorUrl: string | null = null;

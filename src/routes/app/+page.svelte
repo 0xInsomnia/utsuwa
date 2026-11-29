@@ -475,6 +475,6 @@
 		}
 	}
 
-	.neliel-free-toggle { position: fixed; top: 4.65rem; left: 1rem; z-index: 47; font-size: .8rem; min-height: 36px; }
+	.neliel-free-toggle { position: fixed; top: 6rem; left: 1rem; z-index: 47; font-size: .8rem; min-height: 36px; }
 	.wake-status { position: fixed; top: 68px; left: 1rem; z-index: 46; }
 </style>
