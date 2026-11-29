@@ -172,6 +172,24 @@ function createVrmStore() {
 		}
 		return effectiveVisibility(part) === visible;
 	}
+	// Change matching pieces together. Never guess groups based only on generic
+	// inferred garment names (two different jackets may share that name).
+	function setWardrobeGroupVisible(id: string, visible: boolean): boolean {
+		const part = avatarParts.find(p => p.id === id);
+		if (!part || !wardrobeEnabled || !vrm) return false;
+		const group = avatarParts.filter(p => part.alias && p.alias ? part.alias.toLowerCase() === p.alias.toLowerCase() : p.label === part.label);
+		if (group.some(p => !p.allowed || isBulkProtected(p))) return false;
+		const previous = group.map(p => ({part:p, visible:p.mesh.visible}));
+		for (const item of group) item.mesh.visible = visible;
+		if (!group.every(item => effectiveVisibility(item) === visible)) {
+			for (const item of previous) item.part.mesh.visible = item.visible;
+			return false;
+		}
+		const ids = new Set(group.map(p => p.id));
+		avatarParts = avatarParts.map(p => ids.has(p.id) ? {...p,visible} : p);
+		for (const item of previous) if (item.visible !== visible) recordAppearanceChange(displayLabel(item.part), visible, 'avatar');
+		return true;
+	}
 	function restoreParts() {
 		const changed = avatarParts.filter(part => part.mesh.visible !== part.initial);
 		for (const part of changed) {
@@ -489,6 +507,7 @@ function createVrmStore() {
 		setPartsAllowed,
 		setPartAlias,
 		setPartVisible,
+		setWardrobeGroupVisible,
 		restoreParts,
 		getWardrobeTargets,
 		consumeWardrobeNotice,

@@ -16,7 +16,7 @@ import { vrmStore } from '$lib/stores/vrm.svelte';
 import { animationLibraryStore } from '$lib/stores/animation-library.svelte';
 import { toPromptActions } from '$lib/stores/animation-library-parser';
 import { classifyAppearanceQuery } from '$lib/engine/avatar-appearance';
-import { wardrobeIntent } from '$lib/engine/wardrobe-profile';
+import { wardrobeIntent, checkWardrobeChange } from '$lib/engine/wardrobe-profile';
 import { getTTSProvider } from '$lib/services/providers/registry';
 import { buildTTSOptions } from '$lib/services/tts/tts-options';
 import { cleanSpeechMarkers, stripThinkingBlocks } from '$lib/services/tts/chat-text';
@@ -588,6 +588,9 @@ export async function sendCompanionMessage(
 						vrmStore.setWardrobeActionStatus('Comando AI non valido o non autorizzato');
 						return { call, content: 'Error: invalid or no longer permitted wardrobe action. Nothing changed.' };
 					}
+					if (!checkWardrobeChange(current, visible, content)) {
+						return { call, content: 'This garment needs an explicit named request or a verified compatible outfit. No change was made.' };
+					}
 					if (current.visible === visible) {
 						vrmStore.setWardrobeActionStatus(current.label + ': già nello stato richiesto');
 						return { call, content: JSON.stringify({ success: true, changed: false, ...current }) };
@@ -603,7 +606,7 @@ export async function sendCompanionMessage(
 							return { call, content: 'User declined or cancelled. Nothing changed. Do not retry.' };
 						}
 					}
-					const success = !signal.aborted && vrmStore.setPartVisible(current.id, visible, 'avatar');
+					const success = !signal.aborted && vrmStore.setWardrobeGroupVisible(current.id, visible);
 					const actual = vrmStore.getWardrobeTargets().find(part => part.id === current.id);
 					vrmStore.setWardrobeActionStatus(success ? 'Cambio eseguito: ' + current.label + (visible ? ' — visibile' : ' — nascosto') : 'Cambio non riuscito: ' + current.label);
 					return { call, content: JSON.stringify({ success, label: current.label, visible: actual?.visible ?? null, message: success ? 'Wardrobe visibility updated and checked.' : 'Action rejected or visibility not achieved.' }) };

@@ -35,3 +35,16 @@ export type SavedWardrobePart = { alias: string; allowed: boolean };
 export function restoreWardrobePart(label: string, saved?: SavedWardrobePart): SavedWardrobePart {
 	return {alias: typeof saved?.alias==='string' ? saved.alias.slice(0,100) : '',allowed: !protectedMesh(label) && (typeof saved?.allowed==='boolean' ? saved.allowed : defaultWardrobePermission(label))};
 }
+
+export function explicitlyNamesGarment(text: string, label: string): boolean {
+	const q = ' ' + wardrobeWords(text).replace(/[^\p{L}\p{N}]+/gu,' ').trim() + ' ';
+	const name = wardrobeWords(label).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+	return !!name && q.includes(' ' + name + ' ') && /\b(togli\w*|leva\w*|nascondi|rimett\w*|mett\w*|indoss\w*|mostra|cambia\w*)\b/.test(q);
+}
+export function checkWardrobeChange(part: {label:string;layer:GarmentLayer;identified:boolean}, visible:boolean, text:string): boolean {
+	if (explicitlyNamesGarment(text,part.label)) return true;
+	if (!part.identified || part.layer==='unknown') return false;
+	// Without an explicit request, only adjust accessories and outer layers.
+	// No geometry-based coverage information is available for base garments.
+	return ['outer','accessory','footwear','hosiery'].includes(part.layer) || visible;
+}

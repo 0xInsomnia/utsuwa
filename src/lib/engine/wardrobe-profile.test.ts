@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor } from './wardrobe-profile.ts';
+import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor, checkWardrobeChange } from './wardrobe-profile.ts';
 test('only recognizable independent clothing is enabled by default',()=>{
  assert.equal(defaultWardrobePermission('Jacket_01'),true);
  assert.equal(garmentLayer('BlackJacket'),'outer');
@@ -16,4 +16,12 @@ test('relevant outfit requests and color hints',()=>{
  assert.equal(wardrobeIntent('Parliamo di trading'),false);
  assert.equal(wardrobeColor('BlackJacket'),'nero');
  assert.equal(wardrobeColor('Jacket'),null);
+});
+
+test('unrequested changes keep essential garments and uncertain meshes intact',()=>{
+ const top = {label:'maglietta',layer:'upper' as const,identified:true};
+ assert.equal(checkWardrobeChange(top,false,'Hai caldo?'),false);
+ assert.equal(checkWardrobeChange(top,false,'Togliti la maglietta'),true);
+ assert.equal(checkWardrobeChange({label:'giacca',layer:'outer',identified:true},false,'Hai caldo?'),true);
+ assert.equal(checkWardrobeChange({label:'Mesh 12',layer:'unknown',identified:false},true,'Cambiati'),false);
 });
