@@ -15,6 +15,10 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.io.DataInputStream
+import java.io.BufferedInputStream
+import java.io.RandomAccessFile
+import java.util.zip.GZIPInputStream
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,7 +27,7 @@ import javax.net.ssl.HttpsURLConnection
 class NelielUpdateFileProvider : FileProvider()
 
 @InvokeArg
-class NelielUpdateArgs { var code: Long = 0 }
+class NelielUpdateArgs { var code: Long = 0; var useDelta: Boolean = false }
 
 @TauriPlugin
 class NelielUpdaterPlugin(private val activity: Activity): Plugin(activity) {
@@ -83,6 +87,65 @@ class NelielUpdaterPlugin(private val activity: Activity): Plugin(activity) {
         return hex(hash.digest())
     }
 
+    // Only the signed base APK and fixed repository are inputs. Never execute
+    // patch data; reconstruct bytes in cache and verify the full signed target.
+    private fun reconstructDelta(baseApk: File, url: String, dest: File, expected: String) {
+        require(baseApk.isFile && baseApk.length() in 1..maxBytes) { "APK di partenza non disponibile" }
+        val connection = connect(url)
+        try {
+            require(connection.contentLengthLong <= maxBytes) { "Patch troppo grande" }
+            // Bound compressed network bytes as well as reconstructed output.
+            val bounded = object : java.io.FilterInputStream(connection.inputStream) {
+                var count = 0L
+                override fun read(): Int {
+                    val n = super.read()
+                    if (n >= 0) { count++; require(count <= maxBytes) { "Patch troppo grande" } }
+                    return n
+                }
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    val n = super.read(b,off,len)
+                    if (n > 0) { count+=n; require(count <= maxBytes) { "Patch troppo grande" } }
+                    return n
+                }
+            }
+            DataInputStream(BufferedInputStream(GZIPInputStream(bounded))).use { input ->
+                val magic = ByteArray(8).also { input.readFully(it) }
+                require(String(magic,Charsets.US_ASCII) == "NELDIF01") { "Formato patch non valido" }
+                val baseHash = ByteArray(32).also { input.readFully(it) }
+                val targetHash = ByteArray(32).also { input.readFully(it) }
+                require(hex(baseHash) == digest(baseApk)) { "La patch non corrisponde alla versione installata" }
+                require(hex(targetHash) == expected) { "Checksum della patch non corrispondente" }
+                val size = input.readLong()
+                require(size in 1..maxBytes) { "Dimensione APK non valida" }
+                val hash = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(65536)
+                var total = 0L
+                RandomAccessFile(baseApk,"r").use { old ->
+                    dest.outputStream().buffered().use { output ->
+                        while (true) {
+                            val op = input.readUnsignedByte()
+                            if (op == 0) break
+                            var remaining = input.readInt().toLong()
+                            require(remaining > 0 && remaining <= size-total) { "Record patch non valido" }
+                            if (op == 1) {
+                                val offset = input.readLong()
+                                require(offset >= 0 && offset <= old.length()-remaining) { "Offset patch non valido" }
+                                old.seek(offset)
+                            } else require(op == 2) { "Record patch sconosciuto" }
+                            while (remaining > 0) {
+                                val n = minOf(remaining,buffer.size.toLong()).toInt()
+                                if (op == 1) old.readFully(buffer,0,n) else input.readFully(buffer,0,n)
+                                output.write(buffer,0,n); hash.update(buffer,0,n)
+                                total+=n; remaining-=n
+                            }
+                        }
+                    }
+                }
+                require(total==size && input.read()==-1 && hex(hash.digest())==expected) { "Ricostruzione APK non valida" }
+            }
+        } finally { connection.disconnect() }
+    }
+
     @Suppress("DEPRECATION")
     private fun version(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
@@ -96,7 +159,8 @@ class NelielUpdaterPlugin(private val activity: Activity): Plugin(activity) {
     @Suppress("DEPRECATION")
     @Command
     fun installUpdate(invoke: Invoke) {
-        val code = invoke.parseArgs(NelielUpdateArgs::class.java).code
+        val args = invoke.parseArgs(NelielUpdateArgs::class.java)
+        val code = args.code
         if (!downloading.compareAndSet(false,true)) { invoke.reject("Aggiornamento già in corso"); return }
         if (!activity.packageManager.canRequestPackageInstalls()) {
             downloading.set(false)
@@ -118,10 +182,18 @@ class NelielUpdaterPlugin(private val activity: Activity): Plugin(activity) {
                 val base = "https://github.com/0xInsomnia/utsuwa/releases/download/neliel-android-$code/"
                 val expected = checksum(base+"SHA256SUMS.txt")
                 val apk = File(dir,"Neliel-$code.apk")
+                var usedDelta = false
                 if (!apk.isFile || apk.length() > maxBytes || digest(apk) != expected) {
                     apk.delete()
                     val temp = File(dir,"Neliel-$code.part")
                     partial = temp
+                    if (args.useDelta) {
+                        val baseApk = File(activity.applicationInfo.sourceDir)
+                        reconstructDelta(baseApk,base+"Neliel-from-"+version(installed)+".delta.gz",temp,expected)
+                        require(temp.renameTo(apk)) { "Impossibile salvare APK ricostruita" }
+                        partial = null
+                        usedDelta = true
+                    } else {
                     val conn = connect(base+"Neliel-Android.apk")
                     try {
                         require(conn.contentLengthLong <= maxBytes) { "APK troppo grande" }
@@ -142,6 +214,7 @@ class NelielUpdaterPlugin(private val activity: Activity): Plugin(activity) {
                         require(temp.renameTo(apk)) { "Impossibile salvare APK" }
                         partial = null
                     } finally { conn.disconnect() }
+                    }
                 }
                 val archive = pm.getPackageArchiveInfo(apk.absolutePath,flags) ?: error("APK non valido")
                 require(archive.packageName==activity.packageName && version(archive)==code) { "Package o versione non corrispondente" }
@@ -154,7 +227,7 @@ class NelielUpdaterPlugin(private val activity: Activity): Plugin(activity) {
                         val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         activity.startActivity(intent)
-                        invoke.resolve(JSObject().apply { put("status","installer") })
+                        invoke.resolve(JSObject().apply { put("status","installer"); put("delta",usedDelta) })
                     } catch(e: Exception) { invoke.reject(e.message ?: "Installazione non disponibile") }
                     finally { downloading.set(false) }
                 }

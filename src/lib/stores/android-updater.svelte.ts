@@ -9,8 +9,8 @@ const repository = '0xInsomnia/utsuwa';
 const releaseApi = 'https://api.github.com/repos/' + repository + '/releases?per_page=30';
 const build = Number(import.meta.env.VITE_NELIEL_ANDROID_BUILD || 0);
 const permanent = import.meta.env.VITE_NELIEL_ANDROID_SIGNED === 'true';
-type Update = { code: number; title: string; url: string; notes: string };
-type Release = { tag_name?: string; draft?: boolean; name?: string; body?: string; assets?: {name?: string; browser_download_url?: string}[] };
+type Update = { code: number; title: string; url: string; notes: string; fullBytes: number | null; deltaBytes: number | null };
+type Release = { tag_name?: string; draft?: boolean; name?: string; body?: string; assets?: {name?: string; browser_download_url?: string; size?: number}[] };
 
 let available = $state<Update | null>(null);
 let checking = $state(false);
@@ -31,7 +31,13 @@ export function selectAndroidUpdate(releases: Release[], installed: number): Upd
 		const exact = 'https://github.com/' + repository + '/releases/download/' + r.tag_name + '/Neliel-Android.apk';
 		const asset = r.assets?.find(a => a.name === 'Neliel-Android.apk' && a.browser_download_url === exact);
 		if (!asset) continue;
-		newest = { code, url: exact, title: r.name || 'Neliel Android ' + code, notes: (r.body || '').slice(0, 1000) };
+		const deltaName = 'Neliel-from-' + installed + '.delta.gz';
+		const delta = r.assets?.find(a => a.name === deltaName && a.browser_download_url === exact.replace('Neliel-Android.apk', deltaName));
+		const size = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null;
+		const fullBytes = size(asset.size);
+		const candidateBytes = size(delta?.size);
+		newest = { code, url: exact, title: r.name || 'Neliel Android ' + code, notes: (r.body || '').slice(0, 1000),
+			fullBytes, deltaBytes: candidateBytes && fullBytes && candidateBytes < fullBytes ? candidateBytes : null };
 	}
 	return newest;
 }
@@ -61,7 +67,7 @@ async function check(manual = false) {
 	}
 }
 
-async function download() {
+async function download(forceFull = false) {
 	if (!isNativeMobile() || !available || downloading) return;
 	error = '';
 	installMessage = '';
@@ -69,12 +75,13 @@ async function download() {
 	if (!permanent) { await openUrl(available.url); return; }
 	downloading = true;
 	try {
-		const result = await invoke<{status:string}>('install_neliel_update', {code:available.code});
+		const useDelta = !forceFull && !!available.deltaBytes;
+		const result = await invoke<{status:string;delta?:boolean}>('install_neliel_update', {code:available.code,useDelta});
 		installMessage = result.status === 'permission'
 			? 'Autorizza Neliel come sorgente di installazione, torna qui e premi Aggiorna. Se il Blocco automatico Samsung è attivo, Android può impedire il cambio.'
 			: 'APK verificata. Conferma l’aggiornamento nell’installatore Android.';
 	} catch(e) {
-		error = 'Aggiornamento non riuscito: ' + String(e);
+		error = 'Aggiornamento non riuscito: ' + String(e) + (!forceFull && available?.deltaBytes ? '. Nessun download integrale automatico: puoi scegliere l’APK completa.' : '');
 	} finally { downloading = false; }
 }
 async function downloadInBrowser() {

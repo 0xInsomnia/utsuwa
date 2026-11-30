@@ -31,13 +31,13 @@ fn toggle_overlay(app: tauri::AppHandle) -> Result<bool, String> {
 
 #[cfg(target_os = "android")]
 #[tauri::command]
-async fn install_neliel_update(app: tauri::AppHandle, code: u64) -> Result<serde_json::Value, String> {
+async fn install_neliel_update(app: tauri::AppHandle, code: u64, use_delta: Option<bool>) -> Result<serde_json::Value, String> {
     if code < 1000000 || code > 2100000000 {
         return Err("Invalid update version".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let handle = app.state::<tauri::plugin::PluginHandle<tauri::Wry>>();
-        handle.run_mobile_plugin::<serde_json::Value>("installUpdate", serde_json::json!({"code": code}))
+        handle.run_mobile_plugin::<serde_json::Value>("installUpdate", serde_json::json!({"code": code, "useDelta": use_delta.unwrap_or(false)}))
             .map_err(|e| e.to_string())
     }).await.map_err(|e| e.to_string())?
 }

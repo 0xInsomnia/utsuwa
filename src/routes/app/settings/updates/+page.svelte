@@ -4,6 +4,7 @@
 	import { androidUpdater } from '$lib/stores/android-updater.svelte';
 	import { localPath } from '$lib/config/links';
 	let native = $state(false);
+	const mb = (n: number | null) => n === null ? '' : (n/1000000).toFixed(1) + ' MB';
 	onMount(() => {
 		native = isNativeMobile();
 		if (native) void androidUpdater.check();
@@ -26,7 +27,13 @@
 			{:else}
 				<p>Installa sopra la versione attuale, senza disinstallarla. Android conserva i dati e ti chiederà conferma.</p>
 			{/if}
-			<button class="btn btn-primary" disabled={androidUpdater.downloading} onclick={() => androidUpdater.download()}>{androidUpdater.downloading ? 'Download e verifica in corso…' : 'Aggiorna dentro Neliel'}</button>
+			{#if androidUpdater.available.deltaBytes}
+				<p><strong>Aggiornamento differenziale: {mb(androidUpdater.available.deltaBytes)}</strong> anziché {mb(androidUpdater.available.fullBytes)}. Solo i dati modificati.</p>
+			{:else}
+				<p>Patch non disponibile per questa versione. Download completo: {mb(androidUpdater.available.fullBytes)}.</p>
+			{/if}
+			<button class="btn btn-primary" disabled={androidUpdater.downloading} onclick={() => androidUpdater.download()}>{androidUpdater.downloading ? 'Download e verifica in corso…' : androidUpdater.available.deltaBytes ? 'Scarica solo aggiornamento' : 'Aggiorna dentro Neliel'}</button>
+			{#if androidUpdater.available.deltaBytes}<button class="btn btn-secondary" disabled={androidUpdater.downloading} onclick={() => androidUpdater.download(true)}>Scarica APK completa ({mb(androidUpdater.available.fullBytes)})</button>{/if}
 			{#if androidUpdater.installMessage}<p role="status">{androidUpdater.installMessage}</p>{/if}
 			<p class="hint">Download diretto nella cache privata, verifica SHA-256, package, versione e firma. Conferma l’installazione nella schermata Android. L'autorizzazione della sorgente e il Blocco automatico Samsung restano controllati dal sistema.</p>
 			<button class="btn btn-secondary" disabled={androidUpdater.downloading} onclick={() => androidUpdater.downloadInBrowser()}>Download nel browser (alternativa)</button>
