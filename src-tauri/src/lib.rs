@@ -1,4 +1,4 @@
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 use tauri::Manager;
 
 #[cfg(desktop)]
@@ -29,6 +29,19 @@ fn toggle_overlay(app: tauri::AppHandle) -> Result<bool, String> {
     }
 }
 
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn install_neliel_update(app: tauri::AppHandle, code: u64) -> Result<serde_json::Value, String> {
+    if code < 1000000 || code > 2100000000 {
+        return Err("Invalid update version".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let handle = app.state::<tauri::plugin::PluginHandle<tauri::Wry>>();
+        handle.run_mobile_plugin::<serde_json::Value>("installUpdate", serde_json::json!({"code": code}))
+            .map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -36,7 +49,17 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init());
 
-    // Updates ship as signed installers, so the updater is desktop-only.
+    #[cfg(target_os = "android")]
+    let builder = builder
+        .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("neliel-updates")
+            .setup(|app, api| {
+                let handle = api.register_android_plugin("com.zeroxinsomnia.neliel", "NelielUpdaterPlugin")?;
+                app.manage(handle);
+                Ok(())
+            }).build())
+        .invoke_handler(tauri::generate_handler![install_neliel_update]);
+
+    // Tauri's desktop updater remains separate from the native Android installer.
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

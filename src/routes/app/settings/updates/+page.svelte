@@ -26,8 +26,10 @@
 			{:else}
 				<p>Installa sopra la versione attuale, senza disinstallarla. Android conserva i dati e ti chiederà conferma.</p>
 			{/if}
-			<button class="btn btn-primary" onclick={() => androidUpdater.download()}>Scarica APK aggiornato</button>
-			<p class="hint">Il download si apre nel browser di sistema. Apri l'APK scaricato e conferma l'aggiornamento. Non occorre estrarre ZIP.</p>
+			<button class="btn btn-primary" disabled={androidUpdater.downloading} onclick={() => androidUpdater.download()}>{androidUpdater.downloading ? 'Download e verifica in corso…' : 'Aggiorna dentro Neliel'}</button>
+			{#if androidUpdater.installMessage}<p role="status">{androidUpdater.installMessage}</p>{/if}
+			<p class="hint">Download diretto nella cache privata, verifica SHA-256, package, versione e firma. Conferma l’installazione nella schermata Android. L'autorizzazione della sorgente e il Blocco automatico Samsung restano controllati dal sistema.</p>
+			<button class="btn btn-secondary" disabled={androidUpdater.downloading} onclick={() => androidUpdater.downloadInBrowser()}>Download nel browser (alternativa)</button>
 		{:else if androidUpdater.checked && !androidUpdater.checking}
 			<p>Non risultano aggiornamenti pubblicati.</p>
 		{/if}

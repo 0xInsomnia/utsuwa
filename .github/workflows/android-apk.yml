@@ -71,6 +71,8 @@ jobs:
         run: node --test --experimental-strip-types src/lib/stores/animation-library-parser.test.ts src/lib/engine/avatar-behavior.test.ts src/lib/engine/avatar-routine.test.ts src/lib/engine/avatar-appearance.test.ts src/lib/engine/wardrobe-profile.test.ts src/lib/services/avatar/avatar-animator.test.ts
       - name: Initialize Android project
         run: pnpm exec tauri android init --ci --skip-targets-install
+      - name: Integrate native Android update installer
+        run: python3 scripts/prepare-android-updater.py
       - name: Build ARM64 debug APK
         run: pnpm exec tauri android build --ci --debug --apk --target aarch64
       - name: Collect and verify APK

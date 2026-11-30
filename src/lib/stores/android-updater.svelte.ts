@@ -3,6 +3,7 @@
 import { isNativeMobile } from '$lib/services/platform/platform';
 import { providerFetch } from '$lib/services/platform/provider-fetch';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import { invoke } from '@tauri-apps/api/core';
 
 const repository = '0xInsomnia/utsuwa';
 const releaseApi = 'https://api.github.com/repos/' + repository + '/releases?per_page=30';
@@ -13,6 +14,8 @@ type Release = { tag_name?: string; draft?: boolean; name?: string; body?: strin
 
 let available = $state<Update | null>(null);
 let checking = $state(false);
+let downloading = $state(false);
+let installMessage = $state('');
 let error = $state('');
 let checked = $state(false);
 let dismissed = $state(false);
@@ -59,14 +62,23 @@ async function check(manual = false) {
 }
 
 async function download() {
-	if (!isNativeMobile() || !available) return;
+	if (!isNativeMobile() || !available || downloading) return;
+	error = '';
+	installMessage = '';
+	// Legacy debug builds cannot install permanent signatures over themselves.
+	if (!permanent) { await openUrl(available.url); return; }
+	downloading = true;
 	try {
-		// Browser downloads the direct APK, not a ZIP or authenticated Actions artifact.
-		// Android handles approval and in-place installation; never uninstall automatically.
-		await openUrl(available.url);
-	} catch {
-		error = 'Impossibile aprire il download. Apri GitHub Releases nel browser.';
-	}
+		const result = await invoke<{status:string}>('install_neliel_update', {code:available.code});
+		installMessage = result.status === 'permission'
+			? 'Autorizza Neliel come sorgente di installazione, torna qui e premi Aggiorna. Se il Blocco automatico Samsung è attivo, Android può impedire il cambio.'
+			: 'APK verificata. Conferma l’aggiornamento nell’installatore Android.';
+	} catch(e) {
+		error = 'Aggiornamento non riuscito: ' + String(e);
+	} finally { downloading = false; }
+}
+async function downloadInBrowser() {
+	if (available) await openUrl(available.url);
 }
 
 export const androidUpdater = {
@@ -74,9 +86,11 @@ export const androidUpdater = {
 	get permanent() { return permanent; },
 	get available() { return available; },
 	get checking() { return checking; },
+	get downloading() { return downloading; },
+	get installMessage() { return installMessage; },
 	get error() { return error; },
 	get checked() { return checked; },
 	get dismissed() { return dismissed; },
-	check, download,
+	check, download, downloadInBrowser,
 	dismiss() { dismissed = true; }
 };
