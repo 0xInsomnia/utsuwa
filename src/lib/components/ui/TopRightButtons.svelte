@@ -301,25 +301,13 @@
 				{/if}
 				<div class="wardrobe-settings">
 					<p class="parts-note"><strong>Ultimo comando AI:</strong> {vrmStore.wardrobeActionStatus}</p>
-					<p class="parts-note">Elementi autorizzati: {avatarParts.filter(part => part.allowed).length}. Per un comando diretto usa il nome esatto del capo, ad esempio “Togliti la giacca”.</p>
-					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeEnabled} onchange={(e) => vrmStore.setWardrobeEnabled(e.currentTarget.checked)} /> Controllo vestiti tramite AI</label>
-					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeAutonomous} disabled={!vrmStore.wardrobeEnabled} onchange={(e) => vrmStore.setWardrobeAutonomous(e.currentTarget.checked)} /> Cambi autonomi senza conferma</label>
+					<p class="parts-note">Capi gestibili: {avatarParts.filter(part => part.allowed).length}. Per un comando diretto usa il nome esatto del capo, ad esempio “Togliti la giacca”.</p>
+
 					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeVision} onchange={(e) => vrmStore.setWardrobeVision(e.currentTarget.checked)} /> Visione del proprio avatar</label>
 					<p class="parts-note">Se attiva, invia un fotogramma 3D al modello visivo configurato (o al modello chat se supporta immagini) quando chiedi del suo aspetto, dei capelli, del viso o dei vestiti. La descrizione viene riutilizzata finché modello e visibilità non cambiano. Può consumare crediti API; le immagini non vengono salvate in chat. Stato: {vrmStore.wardrobeVisionStatus}</p>
 					{#if vrmStore.appearanceDescription}<p class="parts-note"><strong>Ultima descrizione visiva:</strong> {vrmStore.appearanceDescription}</p><button class="btn btn-secondary parts-reset" onclick={() => vrmStore.clearAppearanceObservation()}>Aggiorna alla prossima domanda</button>{/if}
 					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeReactions} onchange={(e) => vrmStore.setWardrobeReactions(e.currentTarget.checked)} /> Reazioni ai cambi manuali</label>
-					<p class="parts-note">Abilita solo capi e accessori separati. Non autorizzare corpo, viso o capelli. Controllo e autonomia sono permanenti (attivi di default). Le autorizzazioni e i nomi sono salvati separatamente per ciascun modello. Le mesh ambigue richiedono autorizzazione esplicita; corpo, viso e capelli riconoscibili sono protetti.</p>
-				</div>
-				<div class="bulk-permissions">
-					<strong>Selezione multipla permessi AI</strong>
-					<p class="parts-note">Questi pulsanti spuntano soltanto “Consenti all'AI di gestire”. Non cambiano la visibilità.</p>
-					<button class="btn btn-secondary" disabled={!recognizedIds.length} onclick={() => vrmStore.setPartsAllowed(recognizedIds, true)}>Seleziona tutti i capi ({recognizedIds.length})</button>
-					<button class="btn btn-secondary" disabled={!filteredCandidateIds.length} onclick={authorizeFiltered}>{bulkPending ? 'Conferma: autorizza ' + filteredCandidateIds.length + ' mesh' : 'Seleziona tutti i risultati (' + filteredCandidateIds.length + ')'}</button>
-					{#if bulkPending}
-						<p class="parts-note" role="status">Controlla i risultati: autorizza solo vestiti e accessori separati. Le mesh con nomi anatomici riconoscibili sono escluse.</p>
-						<button class="btn btn-secondary" onclick={() => (bulkPending = false)}>Annulla</button>
-					{/if}
-					<button class="btn btn-secondary" disabled={!avatarParts.some(p => p.allowed)} onclick={() => { vrmStore.setPartsAllowed(avatarParts.map(p => p.id), false); bulkPending = false; }}>Deseleziona tutti</button>
+					<p class="parts-note">Neliel gestisce sempre tutti i capi identificati. La visione può associare immagini delle singole mesh ai loro nomi; puoi correggere i nomi e le associazioni vengono salvate per modello. Le parti anatomiche e le mesh non identificate restano protette.</p>
 				</div>
 				<div class="parts-list">
 					{#each filteredParts as part (part.id)}
@@ -328,7 +316,7 @@
 								<input type="checkbox" checked={part.visible} onchange={(e) => vrmStore.setPartVisible(part.id, e.currentTarget.checked)} />
 								<span title={part.label}>{part.label}</span>
 							</label>
-							<label class="part-row wardrobe-allow"><input type="checkbox" checked={part.allowed} onchange={(e) => vrmStore.setPartAllowed(part.id, e.currentTarget.checked)} /> Consenti all'AI di gestire</label>
+							<p class="parts-note">{part.allowed ? 'Gestito da Neliel' : 'Non classificato come capo gestibile'}</p>
 							<input class="parts-search" aria-label="Nome del capo" placeholder="Nome del capo, es. giacca (facoltativo)" value={part.alias} onchange={(e) => vrmStore.setPartAlias(part.id, e.currentTarget.value)} />
 						</div>
 					{:else}

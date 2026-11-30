@@ -93,7 +93,7 @@
 		// canvas, and hand back a PNG blob. Restores the live pixel ratio after.
 		// Independent low-resolution capture for opted-in avatar awareness.
 		// Capture only the WebGL scene, never the UI, camera or user's photos.
-		const unregisterAvatarCapture = vrmStore.registerAvatarCapture(async () => {
+		const unregisterAvatarCapture = vrmStore.registerAvatarCapture(async (ids) => {
 			const avatar = vrmStore.vrm;
 			const liveCamera = camera.current;
 			if (!renderer || !scene || !liveCamera || !avatar || renderer.xr.isPresenting) return null;
@@ -114,6 +114,39 @@
 			const h = Math.max(dimensions.y, 0.1);
 			const head = avatar.humanoid.getNormalizedBoneNode('head')?.getWorldPosition(new Vector3());
 			const ratio = source.width / source.height;
+			if (ids?.length) {
+				const parts = vrmStore.avatarParts;
+				const targets = ids.slice(0,12).map(id => parts.find(p => p.id === id));
+				const cols = 4, cell = 192, rows = Math.ceil(targets.length / cols);
+				canvas.width = cols * cell; canvas.height = rows * cell;
+				context.fillStyle = '#bfc3cc'; context.fillRect(0,0,canvas.width,canvas.height);
+				const original = parts.map(p => ({mesh:p.mesh,visible:p.mesh.visible}));
+				try {
+					for (let index=0; index<targets.length; index++) {
+						const target = targets[index];
+						if (!target || target.mesh.parent?.isMesh) continue;
+						for (const item of original) item.mesh.visible = item.mesh === target.mesh;
+						const partBox = new Box3().setFromObject(target.mesh);
+						if (partBox.isEmpty()) continue;
+						const mid = partBox.getCenter(new Vector3());
+						const size = partBox.getSize(new Vector3());
+						const half = Math.max(size.y,size.x,0.06)*0.63*Math.max(1,1/ratio);
+						const view = new OrthographicCamera(-half*ratio,half*ratio,half,-half,.01,100);
+						view.position.copy(mid).add(new Vector3(0,0,Math.max(4,h*3)));
+						view.lookAt(mid);
+						renderer.render(scene,view);
+						const crop = Math.min(source.width,source.height);
+						const x = index%cols*cell, y = Math.floor(index/cols)*cell;
+						context.drawImage(source,(source.width-crop)/2,(source.height-crop)/2,crop,crop,x,y,cell,cell);
+						context.fillStyle='#111'; context.fillRect(x,y,cell,24);
+						context.fillStyle='#fff'; context.font='16px sans-serif'; context.fillText(String(index+1),x+8,y+18);
+					}
+				} finally {
+					for (const item of original) item.mesh.visible = item.visible;
+					renderer.render(scene,liveCamera);
+				}
+				return new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.84));
+			}
 			// A temporary camera renders independent of the user's zoom and pan.
 			// Crop the center to each panel's aspect; never change live camera state.
 			function panel(target: Vector3, vertical: number, x: number, width: number, height: number) {

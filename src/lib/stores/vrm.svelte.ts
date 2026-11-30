@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import { protectedMesh, garmentLayer, wardrobeColor, restoreWardrobePart, type SavedWardrobePart } from '$lib/engine/wardrobe-profile';
+import { protectedMesh, garmentLayer, wardrobeColor, restoreWardrobePart, defaultWardrobePermission, type SavedWardrobePart } from '$lib/engine/wardrobe-profile';
 import type { VRM } from '@pixiv/three-vrm';
 import type { Mesh } from 'three';
 import type { TouchZone } from '$lib/engine/photo-reactions';
@@ -60,9 +60,7 @@ function createVrmStore() {
 	type AvatarPart = { mesh: Mesh; id: string; stableKey: string; label: string; alias: string; visible: boolean; initial: boolean; allowed: boolean };
 	type AppearanceChange = { label: string; visible: boolean; source: 'user' | 'avatar' };
 	let avatarParts = $state.raw<AvatarPart[]>([]);
-	const enabledKey = 'neliel-wardrobe-enabled-v2';
-	const autonomousKey = 'neliel-wardrobe-autonomous-v2';
-	let wardrobeEnabled = $state(!browser || localStorage.getItem(enabledKey) !== 'off');
+	const wardrobeEnabled = true;
 	let modelWardrobeKey: string | null = null;
 	function persistWardrobeParts() {
 		if (!browser || !modelWardrobeKey) return;
@@ -73,7 +71,7 @@ function createVrmStore() {
 	}
 	let wardrobeActionStatus = $state('Nessuna azione AI eseguita');
 	function setWardrobeActionStatus(value: string) { wardrobeActionStatus = value; }
-	let wardrobeAutonomous = $state(!browser || localStorage.getItem(autonomousKey) !== 'off');
+	const wardrobeAutonomous = true;
 	let wardrobeReactions = $state(false);
 	let wardrobeVision = $state(false);
 	let visionStatus = $state('Non attiva');
@@ -92,8 +90,8 @@ function createVrmStore() {
 		appearanceRevision++;
 		visionStatus = wardrobeVision ? 'Da analizzare alla prossima domanda pertinente' : 'Non attiva';
 	}
-	let captureAvatar: (() => Promise<Blob | null>) | null = null;
-	function registerAvatarCapture(handler: () => Promise<Blob | null>) {
+	let captureAvatar: ((ids?: string[]) => Promise<Blob | null>) | null = null;
+	function registerAvatarCapture(handler: (ids?: string[]) => Promise<Blob | null>) {
 		captureAvatar = handler;
 		return () => { if (captureAvatar === handler) captureAvatar = null; };
 	}
@@ -102,8 +100,8 @@ function createVrmStore() {
 		clearAppearanceObservation();
 	}
 	function setWardrobeVisionStatus(value: string) { visionStatus = value; }
-	async function captureAvatarImage() {
-		return wardrobeVision && vrm && captureAvatar ? captureAvatar() : null;
+	async function captureAvatarImage(ids?: string[]) {
+		return wardrobeVision && vrm && captureAvatar ? captureAvatar(ids) : null;
 	}
 	let wardrobeNotice = $state<{ seq: number; text: string } | null>(null);
 	let noticeSeq = 0;
@@ -112,19 +110,18 @@ function createVrmStore() {
 	const displayLabel = (part: AvatarPart) => cleanLabel(part.alias || garmentName(part.label) || part.label) || 'Unnamed element';
 
 	function setWardrobeEnabled(value: boolean) {
-		wardrobeEnabled = value;
-		if (browser) localStorage.setItem(enabledKey, value ? 'on' : 'off');
+		// Always enabled for the character's own recognized garments.
+		void value;
 	}
 	function setWardrobeAutonomous(value: boolean) {
-		wardrobeAutonomous = value;
-		if (browser) localStorage.setItem(autonomousKey, value ? 'on' : 'off');
+		void value;
 	}
 	function setWardrobeReactions(value: boolean) {
 		wardrobeReactions = value;
 		wardrobeNotice = null;
 	}
 	function setPartAllowed(id: string, allowed: boolean) {
-		avatarParts = avatarParts.map(part => part.id === id ? { ...part, allowed: allowed && !isBulkProtected(part) } : part);
+		avatarParts = avatarParts.map(part => part.id === id ? { ...part, allowed: restoreWardrobePart(part.label,{alias:part.alias,allowed}).allowed } : part);
 		persistWardrobeParts();
 	}
 
@@ -142,12 +139,12 @@ function createVrmStore() {
 	function setPartsAllowed(ids: string[], allowed: boolean) {
 		const selected = new Set(ids);
 		avatarParts = avatarParts.map(part => selected.has(part.id) && (!allowed || !isBulkProtected(part))
-			? { ...part, allowed } : part);
+			? { ...part, allowed: restoreWardrobePart(part.label,{alias:part.alias,allowed}).allowed } : part);
 		persistWardrobeParts();
 	}
 	function setPartAlias(id: string, alias: string) {
 		clearAppearanceObservation();
-		avatarParts = avatarParts.map(part => part.id === id ? { ...part, alias: cleanLabel(alias) } : part);
+		avatarParts = avatarParts.map(part => part.id === id ? { ...part, alias: cleanLabel(alias), allowed: restoreWardrobePart(part.label,{alias:cleanLabel(alias),allowed:true}).allowed } : part);
 		persistWardrobeParts();
 	}
 	function recordAppearanceChange(label: string, visible: boolean, source: 'user' | 'avatar' = 'user') {
@@ -198,6 +195,23 @@ function createVrmStore() {
 		}
 		avatarParts = avatarParts.map(part => ({ ...part, visible: part.initial }));
 		if (changed.some(part => part.allowed)) publishWardrobeNotice('The user restored the original outfit visibility. React naturally and briefly if appropriate.');
+	}
+	function getWardrobeInventory() {
+		return avatarParts.map(part => ({id:part.id, label:part.label, alias:part.alias, visible:effectiveVisibility(part),
+			kind:isBulkProtected(part) ? 'protected' : part.allowed ? 'garment' : 'unclassified'}));
+	}
+	function getVisualWardrobeCandidates() {
+		return avatarParts.filter(part => !isBulkProtected(part) && !part.allowed && !part.alias && !part.mesh.parent?.isMesh).slice(0,12).map(part => ({id:part.id,label:part.label}));
+	}
+	function applyVisualWardrobeLabels(labels:{id:string;label:string}[]) {
+		let changed = false;
+		avatarParts = avatarParts.map(part => {
+			const label = labels.find(row => row.id === part.id)?.label;
+			if (!label || part.allowed || part.alias || isBulkProtected(part) || !defaultWardrobePermission(label)) return part;
+			changed = true;
+			return {...part,alias:cleanLabel(label),allowed:true};
+		});
+		if (changed) { clearAppearanceObservation(); persistWardrobeParts(); }
 	}
 	function getWardrobeTargets() {
 		return avatarParts.filter(part => part.allowed && !isBulkProtected(part)).map(part => ({
@@ -510,6 +524,9 @@ function createVrmStore() {
 		setWardrobeGroupVisible,
 		restoreParts,
 		getWardrobeTargets,
+		getWardrobeInventory,
+		getVisualWardrobeCandidates,
+		applyVisualWardrobeLabels,
 		consumeWardrobeNotice,
 		setLoading,
 		setError,

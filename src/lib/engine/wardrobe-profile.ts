@@ -4,13 +4,13 @@ export function protectedMesh(label: string) {
 	return /\b(body|skin|face|head|hair|eye|eyes|eyebrow|eyelash|teeth|tongue|hands|hand|nude|base|corpo|viso|capelli|occhi|ear|ears|eyebrows|eyelashes|scalp|mouth|nose)\d*\b/.test(wardrobeWords(label));
 }
 const types = [
-	['outer', /\b(jacket|blazer|giacca|coat|cappotto|hoodie|felpa|cardigan|sweater|maglione)\d*\b/],
-	['upper', /\b(t shirt|tshirt|tee|maglietta|shirt|blouse|camicia|top|canotta|tanktop)\d*\b/],
-	['lower', /\b(skirt|gonna|pants|trousers|jeans|pantaloni|shorts|pantaloncini)\d*\b/],
+	['outer', /\b(jacket|blazer|giacca|coat|cappotto|hoodie|felpa|cardigan|sweater|maglione|cape|mantello|cloak|poncho)\d*\b/],
+	['upper', /\b(t shirt|tshirt|tee|maglietta|shirt|blouse|camicia|top|canotta|tanktop|tunic|tunica|corset|corsetto)\d*\b/],
+	['lower', /\b(skirt|gonna|pants|trousers|jeans|pantaloni|shorts|pantaloncini|leggings|gambali)\d*\b/],
 	['full', /\b(dress|vestito|abito|bodysuit|leotard|jumpsuit|swimsuit|costume)\d*\b/],
 	['footwear', /\b(shoe|shoes|sneakers|scarpe|boot|boots|stivali)\d*\b/],
 	['hosiery', /\b(sock|socks|calzini|tights|stockings|pantyhose|collant|calze)\d*\b/],
-	['accessory', /\b(hat|cap|cappello|glasses|occhiali|glove|gloves|guanti|scarf|sciarpa|belt|cintura|necklace|collana|earring|earrings|orecchini|choker|collarino|bracelet|bracciale|ribbon|fiocco)\d*\b/]
+	['accessory', /\b(hat|cap|cappello|glasses|occhiali|glove|gloves|guanti|scarf|sciarpa|belt|cintura|necklace|collana|earring|earrings|orecchini|choker|collarino|bracelet|bracciale|ribbon|fiocco|bow|bracelets|armband|polsino|cuff|tie|cravatta)\d*\b/]
 ] as const;
 export type GarmentLayer = typeof types[number][0] | 'unknown';
 export function garmentLayer(label: string): GarmentLayer {
@@ -33,7 +33,7 @@ export function wardrobeIntent(text: string): boolean {
 }
 export type SavedWardrobePart = { alias: string; allowed: boolean };
 export function restoreWardrobePart(label: string, saved?: SavedWardrobePart): SavedWardrobePart {
-	return {alias: typeof saved?.alias==='string' ? saved.alias.slice(0,100) : '',allowed: !protectedMesh(label) && (typeof saved?.allowed==='boolean' ? saved.allowed : defaultWardrobePermission(label))};
+	return {alias: typeof saved?.alias==='string' ? saved.alias.slice(0,100) : '',allowed: !protectedMesh(label) && (defaultWardrobePermission(label) || (!!saved?.alias && garmentLayer(saved.alias) !== 'unknown'))};
 }
 
 export function explicitlyNamesGarment(text: string, label: string): boolean {
@@ -86,4 +86,19 @@ export function planLocalWardrobe(intent: LocalWardrobeIntent, targets: readonly
 	const accessory = known.find(t => t.layer === 'accessory' && t.visible);
 	const hiddenAccessory = known.find(t => t.layer === 'accessory' && !t.visible && t.initial);
 	return removable ? [change(removable,false)] : addable ? [change(addable,true)] : accessory ? [change(accessory,false)] : hiddenAccessory ? [change(hiddenAccessory,true)] : [];
+}
+
+export const visualGarmentLabels = ['giacca','cappotto','felpa','maglione','mantello','maglietta','camicia','top','tunica','corsetto','gonna','pantaloni','pantaloncini','vestito','costume','scarpe','stivali','calze','calzini','cappello','occhiali','guanti','sciarpa','cintura','collana','orecchini','collarino','bracciale','fiocco','cravatta'] as const;
+export function parseVisualWardrobe(raw: string, candidates: readonly string[]): {description:string; labels:{id:string;label:string}[]} {
+	const cleaned = raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\x60\x60\x60\s*$/,'');
+	try {
+		const value = JSON.parse(cleaned);
+		const labels: {id:string;label:string}[] = [];
+		const seen = new Set<string>();
+		if (Array.isArray(value.parts)) for (const row of value.parts) {
+			if (!row || typeof row.id !== 'string' || seen.has(row.id) || !candidates.includes(row.id) || row.confidence !== 'high' || row.separateClothing !== true || !visualGarmentLabels.some(x => x === row.label)) continue;
+			seen.add(row.id); labels.push({id:row.id,label:row.label});
+		}
+		return {description:typeof value.description==='string' ? value.description.slice(0,1800) : '',labels};
+	} catch { return {description:'',labels:[]}; }
 }

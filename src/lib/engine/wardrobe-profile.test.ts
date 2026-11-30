@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor, checkWardrobeChange, localWardrobeIntent, planLocalWardrobe } from './wardrobe-profile.ts';
+import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor, checkWardrobeChange, localWardrobeIntent, planLocalWardrobe, parseVisualWardrobe } from './wardrobe-profile.ts';
 test('only recognizable independent clothing is enabled by default',()=>{
  assert.equal(defaultWardrobePermission('Jacket_01'),true);
  assert.equal(garmentLayer('BlackJacket'),'outer');
@@ -8,7 +8,7 @@ test('only recognizable independent clothing is enabled by default',()=>{
  assert.equal(defaultWardrobePermission('Mesh_01'),false);
  assert.equal(protectedMesh('Hair_01'),true);
  assert.equal(restoreWardrobePart('Body', {alias:'giacca',allowed:true}).allowed,false);
- assert.equal(restoreWardrobePart('Jacket',{alias:'giacca',allowed:false}).allowed,false);
+ assert.equal(restoreWardrobePart('Jacket',{alias:'giacca',allowed:false}).allowed,true);
  assert.equal(restoreWardrobePart('Mesh_01',{alias:'gonna',allowed:true}).allowed,true);
 });
 test('relevant outfit requests and color hints',()=>{
@@ -39,4 +39,10 @@ test('local wardrobe path handles clear requests without provider tools',()=>{
  assert.deepEqual(planLocalWardrobe('restore',[{...jacket,visible:false}]),[{id:'j',label:'giacca',visible:true}]);
  assert.deepEqual(planLocalWardrobe('warmer',[{...jacket,visible:false,initial:false}]),[]);
  assert.deepEqual(planLocalWardrobe('choose',[{...shirt,visible:false}]),[]);
+});
+
+test('visual classification accepts only offered ids and high-confidence separate clothing',()=>{
+ const rows=[{id:'a',label:'giacca',confidence:'high',separateClothing:true},{id:'b',label:'top',confidence:'low',separateClothing:true},{id:'c',label:'gonna',confidence:'high',separateClothing:false},{id:'d',label:'scarpe',confidence:'high',separateClothing:true}];
+ assert.deepEqual(parseVisualWardrobe(JSON.stringify({description:'capelli viola',parts:rows}),['a','b','c']).labels,[{id:'a',label:'giacca'}]);
+ assert.deepEqual(parseVisualWardrobe('not json',['a']).labels,[]);
 });
