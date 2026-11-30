@@ -80,6 +80,7 @@
 
 	// Speech bubble state
 	let latestResponse = $state('');
+	$effect(() => { if (!chatStore.messages.length && !chatStore.isLoading) latestResponse = ''; });
 	let isTyping = $state(false);
 	// What she's doing this turn, for the shimmer label
 	let thinkingPhase = $state<ThinkingPhase>('thinking');

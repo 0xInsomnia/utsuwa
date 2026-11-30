@@ -297,27 +297,22 @@ function createVrmGalleryStore() {
 	}
 
 	async function removeModel(id: string): Promise<void> {
-		const model = models.find((m) => m.id === id);
+		await ready;
+		const model = models.find(m => m.id === id);
 		if (!model || model.isDefault) return;
-
-		// Revoke blob URL to free memory
-		if (model.url.startsWith('blob:')) {
-			URL.revokeObjectURL(model.url);
-		}
-
-		// Remove from storage
-		await vrmStorage?.removeItem(`model-blob-${id}`);
-		await vrmStorage?.removeItem(`${PREVIEW_KEY_PREFIX}${id}`);
-
-		// Remove from list
-		models = models.filter((m) => m.id !== id);
-
-		// If this was the active model, switch to default
-		if (activeModelId === id) {
-			setActiveModel(DEFAULT_MODELS[0].id);
-		}
-
-		await saveToStorage();
+		if (!vrmStorage) throw new Error('Archivio VRM non disponibile');
+		if (tempModelActive) throw new Error('Chiudi prima l’anteprima temporanea');
+		const remaining = models.filter(m => m.id !== id);
+		const nextId = activeModelId === id ? DEFAULT_MODELS[0].id : activeModelId;
+		await vrmStorage.setItem('model-list', remaining.filter(m=>!m.isDefault).map(({url,previewUrl,...rest})=>rest));
+		await vrmStorage.setItem('active-model-id',nextId);
+		await vrmStorage.removeItem('model-blob-'+id);
+		await vrmStorage.removeItem(PREVIEW_KEY_PREFIX+id);
+		if (browser) localStorage.removeItem('neliel-wardrobe-model-v2:'+id);
+		models = remaining;
+		if (activeModelId === id) { activeModelId = nextId; modelUrl = DEFAULT_MODELS[0].url; }
+		if (model.url.startsWith('blob:')) URL.revokeObjectURL(model.url);
+		await broadcastModelChange();
 	}
 
 	function getActiveModel(): VrmModel | null {

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { resetMemoryAndChat } from '$lib/services/chat/reset-memory-chat';
+	import { chatStore } from '$lib/stores/chat.svelte';
 	import type { FactCategory } from '$lib/types/memory';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -28,6 +30,23 @@
 	});
 	let memoryDraft = $state('');
 	let memoryBusy = $state(false);
+	let confirmReset = $state(false);
+	let resetting = $state(false);
+	let resetNotice = $state('');
+	let resetError = $state('');
+	let resetVersion = $state(0);
+	async function clearConversation() {
+		if (resetting || memoryBusy || chatStore.isLoading) return;
+		resetting = true; resetNotice = ''; resetError = '';
+		try {
+			await resetMemoryAndChat();
+			memoryDraft = ''; selectedId = null; expanded = false;
+			confirmReset = false; resetVersion++;
+			resetNotice = 'Memoria e cronologia chat cancellate.';
+			navigate('facts');
+		} catch (error) { resetError = String(error); }
+		finally { resetting = false; }
+	}
 	let memoryCategory = $state<FactCategory>('user');
 	let memoryImportance = $state(50);
 	let sessionView = $state('session');
@@ -54,6 +73,21 @@
 		<h2>Memory</h2>
 		<p>Explore what your companion remembers and keep it accurate.</p>
 	</header>
+	<SettingsSection title="Memoria e chat" description="Cancella tutti i ricordi, le sessioni e la cronologia della conversazione, senza eliminare avatar o impostazioni.">
+		{#if confirmReset}
+			<p>Eliminare definitivamente tutti i ricordi e tutte le chat salvate su questo dispositivo?</p>
+			<div class="reset-actions">
+				<Button variant="danger" disabled={resetting || memoryBusy || chatStore.isLoading} onclick={clearConversation}>{resetting ? 'Cancellazione…' : 'Conferma cancellazione'}</Button>
+				<Button variant="secondary" disabled={resetting} onclick={() => (confirmReset = false)}>Annulla</Button>
+			</div>
+		{:else}
+			<Button variant="danger" disabled={memoryBusy || chatStore.isLoading} onclick={() => (confirmReset = true)}><Icon name="trash" size={16}/> Cancella memoria e chat</Button>
+		{/if}
+		{#if chatStore.isLoading}<p>Termina la risposta in corso prima di cancellare.</p>{/if}
+		{#if resetNotice}<p role="status">{resetNotice}</p>{/if}
+		{#if resetError}<p role="alert">{resetError}</p>{/if}
+	</SettingsSection>
+	{#key resetVersion}
 	<Tabs bind:value={() => tab, navigate} items={tabs} label="Memory views">
 		{#snippet children(view)}
 			{#if view === 'graph'}
@@ -142,6 +176,7 @@
 			{/if}
 		{/snippet}
 	</Tabs>
+	{/key}
 </div>
 
 <style>
@@ -156,6 +191,7 @@
 	.memory-page > :global(*) {
 		flex-shrink: 0;
 	}
+	.reset-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
 	.page-header {
 		margin-bottom: 0;
 	}

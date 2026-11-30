@@ -80,6 +80,13 @@ export function closeMemoryChannel(): void {
 
 // How many turns have been persisted under the current session.
 let currentSessionTurnCount = 0;
+let memoryEpoch = 0;
+/** Clear session state only after the durable memory transaction commits. */
+export function resetWorkingMemory(): void {
+	memoryEpoch++;
+	workingMemory = { turns: [], sessionStartedAt: new Date(), messageCount: 0 };
+	currentSessionTurnCount = 0;
+}
 
 // Open a session for this run on first use, so persisted turns can be grouped
 // and "last time you talked" style context has something to read.
@@ -139,7 +146,9 @@ export function getRecentTurns(limit: number = 10): ConversationTurn[] {
 export async function hydrateWorkingMemory(): Promise<void> {
 	if (workingMemory.turns.length > 0) return;
 
+	const epoch = memoryEpoch;
 	const recentTurns = await memoryStorage.getConversationTurns({ limit: 20 });
+	if (epoch !== memoryEpoch) return;
 	workingMemory.turns = recentTurns;
 	workingMemory.messageCount = recentTurns.length;
 

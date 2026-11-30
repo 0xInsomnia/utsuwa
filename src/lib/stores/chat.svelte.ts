@@ -68,7 +68,10 @@ function createChatStore() {
 	}
 
 	function clearMessages() {
+		for (const message of messages) for (const image of message.images ?? []) URL.revokeObjectURL(image.url);
 		messages = [];
+		remoteQueue.splice(0);
+		error = null;
 	}
 
 	return {

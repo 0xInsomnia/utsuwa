@@ -160,6 +160,13 @@ function parseDirectWardrobe(text: string): { visible: boolean; label: string } 
 // Serialize best-effort local acknowledgements without holding the chat lock.
 // The visible confirmation is authoritative even if IndexedDB or TTS fails.
 let wardrobeMemoryQueue: Promise<void> = Promise.resolve();
+let clearingConversation = false;
+export function beginConversationReset(): boolean {
+	if (clearingConversation || chatStore.isLoading || activeTurn) return false;
+	clearingConversation = true; return true;
+}
+export function endConversationReset() { clearingConversation = false; }
+export async function drainWardrobeMemory() { await wardrobeMemoryQueue; }
 function persistWardrobeReply(user: string, reply: string) {
 	wardrobeMemoryQueue = wardrobeMemoryQueue.then(async () => {
 		await recordTurn({ role: 'user', content: user });
@@ -198,7 +205,7 @@ export async function sendCompanionMessage(
 	options: SendCompanionMessageOptions = {}
 ): Promise<void> {
 	const { systemEvent = false, stallTimeoutMs = 90_000, turnTimeoutMs = 600_000 } = options;
-	if (!content.trim() && images.length === 0) return;
+	if (clearingConversation || (!content.trim() && images.length === 0)) return;
 
 	// A voice transcript can land while a reply (or a reminder turn) is still
 	// running; keep it in the composer instead of dropping it.
@@ -412,7 +419,7 @@ export async function sendCompanionMessage(
 			vrmStore.startTalking(reply);
 			speakWardrobeReply(reply);
 			// Schedule persistence outside the critical UI path, after finally.
-			setTimeout(() => persistWardrobeReply(content, reply), 0);
+			persistWardrobeReply(content, reply);
 			return;
 		}
 

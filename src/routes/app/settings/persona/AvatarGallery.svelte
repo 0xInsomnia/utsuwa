@@ -6,6 +6,16 @@
 	import type { PersonaPageState } from './persona-page.svelte';
 
 	let { page }: { page: PersonaPageState } = $props();
+	let deleteId = $state<string | null>(null);
+	let deleting = $state(false);
+	let deleteError = $state('');
+	async function removeModel(id: string) {
+		if (deleting) return;
+		deleting = true; deleteError = '';
+		try { await vrmGalleryStore.removeModel(id); deleteId = null; }
+		catch (error) { deleteError = 'Eliminazione non riuscita: ' + String(error); }
+		finally { deleting = false; }
+	}
 </script>
 
 <Dialog.Root bind:open={page.uploadModalOpen}>
@@ -19,8 +29,10 @@
 		</Dialog.Trigger>
 	</div>
 
+{#if deleteError}<p role="alert">{deleteError}</p>{/if}
 	<div class="gallery-grid">
 		{#each vrmGalleryStore.models as model (model.id)}
+			<div class="gallery-entry">
 			<button
 				class="model-card"
 				class:active={model.id === vrmGalleryStore.activeModelId}
@@ -41,6 +53,18 @@
 				</div>
 				<span class="model-name">{model.name}</span>
 			</button>
+			{#if !model.isDefault}
+				{#if deleteId === model.id}
+					<div class="delete-actions">
+						<span>Eliminare {model.name}?</span>
+						<button class="btn btn-danger btn-sm" disabled={deleting} onclick={() => removeModel(model.id)}>{deleting ? 'Eliminazione…' : 'Conferma'}</button>
+						<button class="btn btn-secondary btn-sm" disabled={deleting} onclick={() => (deleteId = null)}>Annulla</button>
+					</div>
+				{:else}
+					<button class="btn btn-secondary btn-sm remove-vrm" disabled={deleting} aria-label={'Elimina ' + model.name} onclick={() => (deleteId = model.id)}><Icon name="trash" size={14} /> Elimina</button>
+				{/if}
+			{/if}
+			</div>
 		{/each}
 	</div>
 </div>
@@ -80,6 +104,10 @@
 		gap: 0.75rem;
 	}
 
+	.gallery-entry { display:flex; flex-direction:column; gap:.3rem; min-width:0; }
+	.gallery-entry .model-card { width:100%; }
+	.delete-actions { display:grid; gap:.3rem; font-size:.75rem; overflow-wrap:anywhere; }
+	.remove-vrm { min-height:36px; }
 	.model-card {
 		display: flex;
 		flex-direction: column;
