@@ -107,6 +107,8 @@ test('explicit plan and comfort fallback work without any LLM', () => {
 	assert.deepEqual(technicalMeshCommand('nascondi mesh Bodybaked_4'), { name: 'Bodybaked_4', visible: false });
 	assert.equal(claimsChange('Ecco fatto, mi sono tolta la giacca!'), true);
 	assert.equal(claimsChange('Ciao, come stai?'), false);
+	assert.equal(claimsChange('Mi dispiace, non l ho fatto: la giacca va tolta solo se lo chiedi.'), false);
+	assert.equal(claimsChange('Non mi sono tolta nulla. Ho tolto però le scarpe!'), true);
 });
 
 test('planner replies are parsed leniently from any model', () => {
@@ -132,8 +134,11 @@ test('stored identifications: user wins, vision refines but cannot contradict ex
 	const vision = { category: 'clothing' as const, layer: 'outer' as const, label: 'giacca e top', contains: ['giacca', 'top'], confidence: 'high' as const, source: 'vision' as const, reason: '', at: 0 };
 	const merged = effectiveClassification(auto, vision);
 	assert.equal(merged.label, 'giacca e top');
-	assert.equal(merged.layer, 'upper');
-	assert.equal(coversBody(merged), true);
+	assert.equal(coversBody(merged), true, 'the merged top keeps the part protective');
+	// VRoid "Tops" that the image shows to be only a jacket is an outer layer.
+	const jacketOnly = effectiveClassification(auto, { ...vision, label: 'giacca', contains: [] });
+	assert.equal(jacketOnly.layer, 'outer');
+	assert.equal(coversBody(jacketOnly), false);
 	const wrong = effectiveClassification(auto, { ...vision, category: 'anatomy' });
 	assert.equal(wrong.category, 'clothing');
 	assert.equal(effectiveClassification(auto, { ...vision, source: 'user', category: 'accessory', label: 'mantello' }).label, 'mantello');
@@ -195,4 +200,35 @@ test('registry groups primitives by node+material and toggles only the requested
 	assert.equal(shown.ok, true);
 	assert.equal(isElementVisible(byMat('Scarf'), root), false);
 	assert.equal(structureSignature(elements), structureSignature(buildElements(vroidLike().vrm)));
+});
+
+test('skin-weight shares separate jackets, skirts and full garments', async () => {
+	const { layerFromRegions } = await import('./classify.ts');
+	assert.equal(layerFromRegions({ hips: 0.7, chest: 0.2, thighs: 0.1 }), 'lower');
+	assert.equal(layerFromRegions({ chest: 0.45, arms: 0.4, hips: 0.1, thighs: 0.05 }), 'upper');
+	assert.equal(layerFromRegions({ chest: 0.4, hips: 0.3, thighs: 0.3 }), 'full');
+	assert.equal(layerFromRegions({ shins: 0.6, feet: 0.3, thighs: 0.1 }), 'hosiery');
+	assert.equal(layerFromRegions({ feet: 0.9, shins: 0.1 }), 'footwear');
+	assert.equal(layerFromRegions({}), null);
+});
+
+test('vision may turn a VRoid hair material into an accessory, never skin into clothing', () => {
+	const hair = classifyName('F00_000_Hair_00_HAIR_03', true)!;
+	const clip = { category: 'accessory' as const, layer: 'accessory' as const, label: 'fermagli e stelline', contains: [], confidence: 'high' as const, source: 'vision' as const, reason: '', at: 0 };
+	assert.equal(effectiveClassification(hair, clip).category, 'accessory');
+	const skin = classifyName('F00_000_00_Body_00_SKIN', true)!;
+	assert.equal(effectiveClassification(skin, { ...clip, category: 'clothing', layer: 'upper' }).category, 'anatomy');
+});
+
+test('Italian plurals and synonyms reach learned labels; plain questions need no planner', async () => {
+	const { isQuestionOnly, comfortIntent } = await import('./plan.ts');
+	const clips = el('E16', 'fermagli e stelline per capelli', { layer: 'accessory', category: 'accessory' });
+	const jacket = el('E11', 'giacca da baseball', { layer: 'outer' });
+	assert.deepEqual(matchPhrase('forcine', [clips, jacket]).map((m) => m.element.id), ['E16']);
+	assert.deepEqual(matchPhrase('giubbotto', [clips, jacket]).map((m) => m.element.id), ['E11']);
+	assert.deepEqual(matchPhrase('jacket', [clips, jacket]).map((m) => m.element.id), ['E11']);
+	assert.equal(isQuestionOnly('Che cosa indossi oggi?'), true);
+	assert.equal(isQuestionOnly('Hai caldo?'), false);
+	assert.equal(isQuestionOnly('Ti togli la giacca?'), false);
+	assert.equal(comfortIntent('Vestiti!'), 'restore');
 });

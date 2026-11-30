@@ -3,7 +3,7 @@
 // identification or a user correction. Every decision records its source and
 // confidence so the companion and the panel can say how it was learned.
 import { BASE_LAYERS, LAYER_IT, italianGarmentName, layerOfLabel, nameSignals, tokens, type GarmentLayer } from './vocabulary.ts';
-import { looksLikeWholeBody, mainRegions, type BodyRegion, type GeometryFeatures } from './geometry.ts';
+import { BODY_REGIONS, looksLikeWholeBody, mainRegions, type BodyRegion, type GeometryFeatures, type RegionShares } from './geometry.ts';
 
 export type WardrobeCategory = 'anatomy' | 'hair' | 'clothing' | 'accessory' | 'mixed' | 'unknown';
 export type Confidence = 'high' | 'medium' | 'low';
@@ -85,19 +85,19 @@ function anatomyLabel(raw: string): string {
 	return 'corpo';
 }
 
-/** Layer suggested by where the part sits on the skeleton. */
-export function layerFromRegions(regions: BodyRegion[]): GarmentLayer | null {
-	const has = (r: BodyRegion) => regions.includes(r);
-	if (!regions.length) return null;
-	const top = regions[0];
-	if (top === 'feet' || (has('feet') && !has('thighs') && !has('chest'))) return 'footwear';
-	if (top === 'hands' && !has('chest')) return 'handwear';
-	if ((top === 'head' || top === 'neck') && !has('chest')) return top === 'neck' ? 'accessory' : 'headwear';
-	if (has('chest') && has('hips') && (has('thighs') || has('shins'))) return 'full';
-	if (has('chest') || (has('arms') && !has('thighs'))) return 'upper';
-	if (has('hips') || has('thighs')) return has('hips') ? 'lower' : 'hosiery';
-	if (has('shins')) return 'hosiery';
-	return null;
+/** Layer suggested by how the part's skin weight is spread over the body. */
+export function layerFromRegions(shares: RegionShares): GarmentLayer | null {
+	const w = (r: BodyRegion) => shares[r] ?? 0;
+	const total = BODY_REGIONS.reduce((s, r) => s + w(r), 0);
+	if (!total) return null;
+	const upper = w('chest') + w('arms') + w('neck');
+	const lower = w('hips') + w('thighs') + w('shins');
+	if (w('feet') >= 0.5) return 'footwear';
+	if (w('hands') >= 0.5) return 'handwear';
+	if (w('head') + w('neck') >= 0.7) return w('head') >= w('neck') ? 'headwear' : 'accessory';
+	if (upper >= 0.25 && lower >= 0.25 && w('thighs') + w('shins') >= 0.15) return 'full';
+	if (upper >= lower) return 'upper';
+	return w('hips') >= 0.2 ? 'lower' : 'hosiery';
 }
 
 export interface ClassifyContext {
@@ -126,7 +126,7 @@ export function classifyElement(d: ElementDescriptor, ctx: ClassifyContext): Cla
 			return { ...byName, category: 'mixed', confidence: 'low', reason: byName.reason + '; ma la geometria segue tutto il corpo' };
 		}
 		if (byName.category === 'clothing' && !byName.layer) {
-			const layer = layerFromRegions(regions);
+			const layer = layerFromRegions(d.features.regions);
 			if (layer) return { ...byName, layer, label: LAYER_IT[layer], reason: byName.reason + '; posizione: ' + regions.join(', ') };
 		}
 		return byName;
@@ -137,7 +137,7 @@ export function classifyElement(d: ElementDescriptor, ctx: ClassifyContext): Cla
 	if (d.features.hasMorphTargets && regions[0] === 'head') {
 		return { category: 'anatomy', layer: null, label: 'viso', contains: [], confidence: 'medium', source: 'geometry', reason: 'testa con espressioni (morph target)' };
 	}
-	const layer = layerFromRegions(regions);
+	const layer = layerFromRegions(d.features.regions);
 	if (layer && layer !== 'headwear' && layer !== 'accessory' && regions.every((r) => ctx.bodyRegions.has(r))) {
 		// The body already exists there, so this extra shell is worn on it.
 		return {

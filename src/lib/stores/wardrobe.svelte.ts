@@ -210,8 +210,13 @@ function createWardrobeStore() {
 	/** Elements whose identity is worth a look: everything that is not plainly body or hair. */
 	function pendingVision(): WardrobeItem[] {
 		const examined = new Set(record.examined);
-		return items.filter((i) => !examined.has(i.key) && i.classification.source !== 'user' &&
-			!((i.auto.category === 'anatomy' || i.auto.category === 'hair') && i.auto.confidence === 'high') && i.triangles > 0);
+		// The torso body is included: clothes painted on its texture are not
+		// separable, and the companion should know they are there.
+		const torso = (i: WardrobeItem) => (i.regions.chest ?? 0) > 0.05 && (i.regions.hips ?? 0) > 0.05 && i.triangles > 1500;
+		// Hair materials are included because authors often put clips,
+		// ribbons and ears in them.
+		return items.filter((i) => !examined.has(i.key) && i.classification.source !== 'user' && i.triangles > 0 &&
+			!(i.auto.category === 'anatomy' && i.auto.confidence === 'high' && !torso(i)));
 	}
 
 	function saveVision(results: { id: string; stored: StoredClassification | null; type: string }[], examinedIds: string[]) {

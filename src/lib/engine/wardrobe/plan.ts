@@ -129,7 +129,7 @@ export function isWardrobeRelevant(text: string, elements: readonly PlanElement[
 export type ComfortIntent = 'restore' | 'lighter' | 'warmer' | null;
 export function comfortIntent(text: string): ComfortIntent {
 	const q = norm(text);
-	if (/\b(?:rivestiti|rivestirti|rimettiti tutto|torna come prima|outfit originale|vestito originale|look originale|come eri vestita|ripristina)\b/.test(q)) return 'restore';
+	if (/^(?:(?:per favore|dai|neliel)\s+)?(?:vestiti|rivestiti)(?:\s+(?:per favore|dai))?$/.test(q) || /\b(?:rivestiti|rivestirti|rimettiti tutto|torna come prima|outfit originale|vestito originale|look originale|come eri vestita|ripristina)\b/.test(q)) return 'restore';
 	if (/\b(?:caldo|afa|fa caldo|sudando|comod[oa]|leggero|leggera|rilassati|fresc[oa])\b/.test(q)) return 'lighter';
 	if (/\b(?:freddo|gelo|congel\w*|copriti|scaldati|pesante)\b/.test(q)) return 'warmer';
 	return null;
@@ -271,8 +271,17 @@ export function technicalMeshCommand(text: string): { name: string; visible: boo
 	return match ? { name: match[2].trim(), visible: /^(?:mostra|show)$/i.test(match[1]) } : null;
 }
 
-/** First-person claims of a change, used to catch replies that pretend. */
+/** First-person claims of a change, used to catch replies that pretend. Negated sentences do not count. */
 export function claimsChange(reply: string): boolean {
-	const q = norm(reply);
-	return /\b(?:mi sono (?:tolt|levat|mess|rimess|cambiat|spogliat|vestit|sfilat)\w*|ho (?:tolto|levato|messo|rimesso|indossato|sfilato|cambiato)\b|(?:ecco fatto|fatto)\b.*\b(?:tolt|mess|cambiat)\w*|i (?:took off|put on|removed|changed))/.test(q);
+	return reply.split(/[.!?\n]+/).some((sentence) => {
+		const q = norm(sentence);
+		if (/\b(?:non|not|never|mai)\b/.test(q)) return false;
+		return /\b(?:mi sono (?:tolt|levat|mess|rimess|cambiat|spogliat|vestit|sfilat)\w*|me l\w* sono (?:tolt|levat|mess|rimess|sfilat)\w*|ho (?:tolto|levato|messo|rimesso|indossato|sfilato)\b|ecco fatto|i (?:took off|put on|removed|changed))/.test(q);
+	});
+}
+
+/** A question about clothes with nothing to change: no planner call needed. */
+export function isQuestionOnly(text: string): boolean {
+	const q = norm(text);
+	return /\?\s*$/.test(text.trim()) && !parseExplicit(text).length && !comfortIntent(text) && !/\b(?:cambia\w*|scegli\w*|vesti(?:ti|rti)|spoglia\w*|svesti\w*)\b/.test(q);
 }

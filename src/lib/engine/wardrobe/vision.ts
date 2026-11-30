@@ -24,7 +24,7 @@ export const VISION_SYSTEM = [
 	'- "accessory": jewelry, hair clips, ribbons, glasses, hats, belts, straps, bags, wings...',
 	'- "body": skin, face, eyes, mouth, hands or other anatomy.',
 	'- "hair": hair.',
-	'- "mixed": one part that contains BOTH bare body/skin AND clothing, so it cannot be removed without removing anatomy.',
+	'- "mixed": one part that contains BOTH bare body/skin AND clothing, so it cannot be removed without removing anatomy. Clothing painted on the skin texture (for example a top or shorts printed on the body) also makes the part "mixed": list those garments in "items".',
 	'- "empty": nothing visible.',
 	'If one part contains several garments (for example a jacket and the top under it), list all of them in "items".',
 	'Use short Italian garment names in "items" (giacca, top, maglietta, camicia, gonna, pantaloni, vestito, calze, scarpe, stivali, collana, orecchini, fiocco, cappello, guanti, cintura...).',

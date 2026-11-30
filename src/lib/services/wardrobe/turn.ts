@@ -8,7 +8,7 @@ import { streamChat } from '$lib/services/llm/transport';
 import type { ActiveLLM } from '$lib/services/llm/active-llm';
 import {
 	PLANNER_SYSTEM, comfortIntent, enforcePolicy, explicitPlan, isWardrobeRelevant, localComfortPlan,
-	parsePlannerReply, plannerUserText, technicalMeshCommand, type PolicyDecision, type WardrobeAction
+	isQuestionOnly, parsePlannerReply, plannerUserText, technicalMeshCommand, type PolicyDecision, type WardrobeAction
 } from '$lib/engine/wardrobe/plan';
 import { identifyWardrobe, identificationRunning, resolveWardrobeVision } from './identify';
 
@@ -71,13 +71,14 @@ export async function prepareWardrobeTurn(o: WardrobeTurnOptions): Promise<Wardr
 	const explicit = explicitPlan(o.text, elements);
 	if (intent === 'restore') actions = localComfortPlan('restore', elements);
 	else if (explicit && explicit.actions.length && !explicit.unmatched.length) actions = explicit.actions;
+	else if (isQuestionOnly(o.text)) planSource = 'nessuno';
 	else if (o.llm) {
 		const history = o.history.slice(-6).map((m) => `${m.role === 'user' ? 'Utente' : o.persona || 'Personaggio'}: ${m.content.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
 		const user = plannerUserText(elements, history, o.text);
 		wardrobeStore.addLog('llm', `Pianificatore → ${o.llm.provider}/${o.llm.model}`, { system: PLANNER_SYSTEM, user });
 		try {
 			o.bumpStall?.();
-			const raw = await streamChat({ ...o.llm, systemPrompt: PLANNER_SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 400, signal: o.signal, ...(o.llm.isLocal && { temperature: 0 }) }, () => o.bumpStall?.());
+			const raw = await streamChat({ ...o.llm, systemPrompt: PLANNER_SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 1500, signal: o.signal, ...(o.llm.isLocal && { temperature: 0 }) }, () => o.bumpStall?.());
 			const parsed = parsePlannerReply(raw, elements);
 			wardrobeStore.addLog('llm', `Pianificatore ← ${parsed.ok ? parsed.actions.length + ' azioni' : 'risposta non interpretabile'}`, { raw: raw.slice(0, 1200) });
 			if (parsed.ok) { actions = parsed.actions; planSource = 'llm'; plannerNote = parsed.note; }

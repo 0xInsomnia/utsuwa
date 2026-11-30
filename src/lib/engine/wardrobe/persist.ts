@@ -84,14 +84,17 @@ export function effectiveClassification(auto: Classification, stored?: StoredCla
 	if (stored.source === 'user') return fromStore;
 	const namedStrongly = auto.source === 'name' && auto.confidence === 'high';
 	const wearable = (c: WardrobeCategory) => c === 'clothing' || c === 'accessory';
+	// VRoid hair materials often hold clips, ribbons and ears: vision may turn
+	// "hair" into an accessory. Body parts and clothes are not swapped.
+	if (auto.category === 'hair' && stored.category === 'accessory') return fromStore;
 	if (namedStrongly && wearable(auto.category) !== wearable(stored.category) && stored.category !== 'mixed') {
 		return { ...auto, reason: auto.reason + `; la visione indicava "${stored.label}" (${stored.category}), ignorato perché il nome è esplicito` };
 	}
 	if (namedStrongly && wearable(auto.category) && wearable(stored.category)) {
-		// Keep the most protective layer between what the name and the image say.
-		const layers = [auto.layer, stored.layer, ...stored.contains.map(layerOfLabel)].filter((l): l is GarmentLayer => !!l);
-		const base = (['full', 'upper', 'lower', 'underwear'] as GarmentLayer[]).find((l) => layers.includes(l));
-		return { ...fromStore, layer: base ?? stored.layer ?? auto.layer, confidence: 'high', reason: auto.reason + '; ' + fromStore.reason };
+		// The image of the isolated part is more specific than an authoring
+		// slot name (VRoid "Tops" is often just a jacket), so the visual layer
+		// wins; garments merged into the part keep the most protective layer.
+		return { ...fromStore, layer: stored.layer ?? auto.layer, confidence: stored.confidence === 'low' ? auto.confidence : stored.confidence, reason: auto.reason + '; ' + fromStore.reason };
 	}
 	return fromStore;
 }
