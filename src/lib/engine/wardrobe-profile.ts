@@ -48,3 +48,42 @@ export function checkWardrobeChange(part: {label:string;layer:GarmentLayer;ident
 	// No geometry-based coverage information is available for base garments.
 	return ['outer','accessory','footwear','hosiery'].includes(part.layer) || visible;
 }
+
+
+// Simple wardrobe choices are local and do not require provider tool calling.
+// Only explicit outfit-change requests enter this path; ordinary conversation
+// and questions about clothes continue through the LLM.
+export type LocalWardrobeIntent = 'restore' | 'lighter' | 'warmer' | 'choose';
+export function localWardrobeIntent(text: string): LocalWardrobeIntent | null {
+	const q = wardrobeWords(text).replace(/[?!.,;:]+/g,' ').replace(/\s+/g,' ').trim()
+		.replace(/^(?:neliel\s+)?(?:(?:per favore|per piacere)\s+)?(?:puoi\s+)?/,'')
+		.replace(/\s+(?:per favore|per piacere)$/,'');
+	if (/^(?:rivestiti|vestiti|rimetti (?:il )?(?:vestito|outfit|look|abbigliamento) originale|torna (?:al|all) (?:outfit|vestito|look) originale)$/.test(q)) return 'restore';
+	if (/^(?:mettiti|indossa|metti|scegli) qualcosa (?:di )?(?:piu )?(?:leggero|comodo|fresco)$/.test(q) || /^(?:alleggerisci|rendi piu leggero) (?:il tuo |il )?(?:outfit|abbigliamento|look)$/.test(q)) return 'lighter';
+	if (/^(?:mettiti|indossa|metti|scegli) qualcosa (?:di )?(?:piu )?(?:pesante|caldo)$/.test(q)) return 'warmer';
+	if (/^(?:cambiati|cambia (?:il tuo |il |un po )?(?:look|outfit|abbigliamento)|vestiti come (?:vuoi|preferisci)|scegli (?:tu )?(?:cosa indossare|un outfit|il tuo outfit))$/.test(q)) return 'choose';
+	return null;
+}
+export interface LocalWardrobeTarget {
+	id: string; label: string; layer: GarmentLayer; identified: boolean;
+	visible: boolean; initial: boolean;
+}
+export type LocalWardrobeChange = { id: string; label: string; visible: boolean };
+export function planLocalWardrobe(intent: LocalWardrobeIntent, targets: readonly LocalWardrobeTarget[]): LocalWardrobeChange[] {
+	const known = targets.filter(t => t.identified && t.layer !== 'unknown');
+	const change = (t: LocalWardrobeTarget, visible: boolean) => ({id:t.id,label:t.label,visible});
+	// Restore only authored, originally visible clothing. Do not remove base
+	// garments or guess compatibility of alternative hidden outfits.
+	if (intent === 'restore') return known.filter(t => t.initial && !t.visible).map(t => change(t,true));
+	const outer = known.filter(t => t.layer === 'outer');
+	// A top or full garment must be visibly present before removing an outer
+	// layer. Names alone cannot prove geometric coverage.
+	const hasBase = known.some(t => t.visible && (t.layer === 'upper' || t.layer === 'full'));
+	const removable = hasBase ? outer.find(t => t.visible) : undefined;
+	const addable = outer.some(t => t.visible) ? undefined : outer.find(t => !t.visible && t.initial);
+	if (intent === 'lighter') return removable ? [change(removable,false)] : [];
+	if (intent === 'warmer') return addable ? [change(addable,true)] : [];
+	const accessory = known.find(t => t.layer === 'accessory' && t.visible);
+	const hiddenAccessory = known.find(t => t.layer === 'accessory' && !t.visible && t.initial);
+	return removable ? [change(removable,false)] : addable ? [change(addable,true)] : accessory ? [change(accessory,false)] : hiddenAccessory ? [change(hiddenAccessory,true)] : [];
+}

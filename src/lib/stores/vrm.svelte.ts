@@ -201,7 +201,7 @@ function createVrmStore() {
 	}
 	function getWardrobeTargets() {
 		return avatarParts.filter(part => part.allowed && !isBulkProtected(part)).map(part => ({
-			id: part.id, label: displayLabel(part), visible: effectiveVisibility(part),
+			id: part.id, label: displayLabel(part), visible: effectiveVisibility(part), initial: part.initial,
 			layer: garmentLayer(part.alias || part.label), colorHint: wardrobeColor(part.alias || part.label),
 			// A garment name is an inference; explicit user labels are more reliable.
 			identified: !!part.alias || garmentLayer(part.label) !== 'unknown'

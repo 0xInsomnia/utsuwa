@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor, checkWardrobeChange } from './wardrobe-profile.ts';
+import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor, checkWardrobeChange, localWardrobeIntent, planLocalWardrobe } from './wardrobe-profile.ts';
 test('only recognizable independent clothing is enabled by default',()=>{
  assert.equal(defaultWardrobePermission('Jacket_01'),true);
  assert.equal(garmentLayer('BlackJacket'),'outer');
@@ -24,4 +24,19 @@ test('unrequested changes keep essential garments and uncertain meshes intact',(
  assert.equal(checkWardrobeChange(top,false,'Togliti la maglietta'),true);
  assert.equal(checkWardrobeChange({label:'giacca',layer:'outer',identified:true},false,'Hai caldo?'),true);
  assert.equal(checkWardrobeChange({label:'Mesh 12',layer:'unknown',identified:false},true,'Cambiati'),false);
+});
+
+test('local wardrobe path handles clear requests without provider tools',()=>{
+ assert.equal(localWardrobeIntent('Mettiti qualcosa di comodo'),'lighter');
+ assert.equal(localWardrobeIntent('Vestiti come preferisci'),'choose');
+ assert.equal(localWardrobeIntent('Rivestiti'),'restore');
+ assert.equal(localWardrobeIntent('Hai caldo?'),null);
+ assert.equal(localWardrobeIntent('Non cambiarti'),null);
+ const jacket={id:'j',label:'giacca',layer:'outer' as const,visible:true,initial:true,identified:true};
+ const shirt={id:'s',label:'maglietta',layer:'upper' as const,visible:true,initial:true,identified:true};
+ assert.deepEqual(planLocalWardrobe('lighter',[jacket,shirt]),[{id:'j',label:'giacca',visible:false}]);
+ assert.deepEqual(planLocalWardrobe('lighter',[jacket]),[]);
+ assert.deepEqual(planLocalWardrobe('restore',[{...jacket,visible:false}]),[{id:'j',label:'giacca',visible:true}]);
+ assert.deepEqual(planLocalWardrobe('warmer',[{...jacket,visible:false,initial:false}]),[]);
+ assert.deepEqual(planLocalWardrobe('choose',[{...shirt,visible:false}]),[]);
 });

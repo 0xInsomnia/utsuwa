@@ -16,7 +16,7 @@ import { vrmStore } from '$lib/stores/vrm.svelte';
 import { animationLibraryStore } from '$lib/stores/animation-library.svelte';
 import { toPromptActions } from '$lib/stores/animation-library-parser';
 import { classifyAppearanceQuery } from '$lib/engine/avatar-appearance';
-import { wardrobeIntent, checkWardrobeChange } from '$lib/engine/wardrobe-profile';
+import { wardrobeIntent, checkWardrobeChange, localWardrobeIntent, planLocalWardrobe } from '$lib/engine/wardrobe-profile';
 import { getTTSProvider } from '$lib/services/providers/registry';
 import { buildTTSOptions } from '$lib/services/tts/tts-options';
 import { cleanSpeechMarkers, stripThinkingBlocks } from '$lib/services/tts/chat-text';
@@ -256,15 +256,34 @@ export async function sendCompanionMessage(
 	try {
 		const directCandidate = !systemEvent && images.length === 0 ? parseDirectWardrobe(content) : null;
 		const directWardrobe = directCandidate && (!directCandidate.label || vrmStore.getWardrobeTargets().some(p => normalizeWardrobeText(p.label) === directCandidate.label)) ? directCandidate : null;
-		if (directWardrobe) {
+		const localIntent = !systemEvent && images.length === 0 && vrmStore.wardrobeAutonomous
+			? localWardrobeIntent(content) : null;
+		if (directWardrobe || localIntent) {
 			const targets = vrmStore.getWardrobeTargets();
-			const matches = targets.filter(part => normalizeWardrobeText(part.label) === directWardrobe.label);
+			const matches = directWardrobe ? targets.filter(part => normalizeWardrobeText(part.label) === directWardrobe.label) : [];
 			let reply: string;
 			if (!vrmStore.wardrobeEnabled) {
 				reply = 'Non ho cambiato nulla: il controllo dei vestiti tramite AI è disattivato.';
 			} else if (!targets.length) {
 				reply = 'Non ho cambiato nulla: non ci sono capi autorizzati nel pannello Vestiti e accessori.';
-			} else if (!directWardrobe.label || !matches.length) {
+			} else if (localIntent && !directWardrobe) {
+				const plan = planLocalWardrobe(localIntent, targets);
+				const applied: string[] = [];
+				let failed = false;
+				for (const change of plan) {
+					if (signal.aborted) throw signal.reason;
+					const current = vrmStore.getWardrobeTargets().find(p => p.id === change.id);
+					if (!current) { failed = true; continue; }
+					if (current.visible === change.visible) continue;
+					if (vrmStore.setWardrobeGroupVisible(change.id, change.visible)) {
+						applied.push((change.visible ? 'ho rimesso ' : 'ho tolto ') + change.label);
+					} else failed = true;
+				}
+				reply = applied.length ? 'Fatto, ' + applied.join(', ') + '.' + (failed ? ' Non tutti i cambi sono riusciti.' : '')
+					: failed ? 'Non sono riuscita a cambiare i capi disponibili.'
+					: localIntent === 'restore' ? 'I capi originali riconosciuti sono già visibili.'
+					: 'Con i capi che ho a disposizione preferisco tenere questo look.';
+			} else if (!directWardrobe || !directWardrobe.label || !matches.length) {
 				const labels = [...new Set(targets.map(part => part.label))].slice(0, 12);
 				reply = 'Non ho cambiato nulla. Indicami il nome esatto di un capo autorizzato: ' + labels.join(', ') + '.';
 			} else {
