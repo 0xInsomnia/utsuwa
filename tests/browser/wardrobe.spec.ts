@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { openApp, snap } from './helpers';
+import { openApp, snap, waitForHydration } from './helpers';
 
 // The wardrobe must work with models that have no function calling: every
 // request below is a plain chat completion and none may carry `tools`.
@@ -136,6 +136,7 @@ test('VRoid clothes inside the Body mesh are identified, changed and verified wi
 
 	// Identifications are saved for this VRM: no second visual analysis after a reload.
 	await page.reload();
+	await waitForHydration(page);
 	await expect.poll(async () => (await wardrobe(page).catch(() => ({ items: [] as Item[] }))).items.find((i) => i.material === JACKET)?.source, { timeout: 60_000 }).toBe('vision');
 	await page.waitForTimeout(6000);
 	expect(mock.requests.filter((r) => r.kind === 'vision')).toHaveLength(visionCalls);
