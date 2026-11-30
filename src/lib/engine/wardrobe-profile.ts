@@ -4,13 +4,13 @@ export function protectedMesh(label: string) {
 	return /\b(body|skin|face|head|hair|eye|eyes|eyebrow|eyelash|teeth|tongue|hands|hand|nude|base|corpo|viso|capelli|occhi|ear|ears|eyebrows|eyelashes|scalp|mouth|nose)\d*\b/.test(wardrobeWords(label));
 }
 const types = [
-	['outer', /\b(jacket|blazer|giacca|coat|cappotto|hoodie|felpa|cardigan|sweater|maglione|cape|mantello|cloak|poncho)\d*\b/],
-	['upper', /\b(t shirt|tshirt|tee|maglietta|shirt|blouse|camicia|top|canotta|tanktop|tunic|tunica|corset|corsetto)\d*\b/],
-	['lower', /\b(skirt|gonna|pants|trousers|jeans|pantaloni|shorts|pantaloncini|leggings|gambali)\d*\b/],
-	['full', /\b(dress|vestito|abito|bodysuit|leotard|jumpsuit|swimsuit|costume)\d*\b/],
+	['outer', /\b(jacket|blazer|giacca|coat|cappotto|hoodie|felpa|cardigan|sweater|maglione|cape|mantello|cloak|poncho|outerwear|overcoat|cardigan)\d*\b/],
+	['upper', /\b(t shirt|tshirt|tee|maglietta|shirt|blouse|camicia|top|canotta|tanktop|tunic|tunica|corset|corsetto|blouse|sleeve|sleeves|manica|maniche|vest|gilet|upperwear)\d*\b/],
+	['lower', /\b(skirt|gonna|pants|trousers|jeans|pantaloni|shorts|pantaloncini|leggings|gambali|skirtcloth|lowerwear)\d*\b/],
+	['full', /\b(dress|vestito|abito|bodysuit|leotard|jumpsuit|swimsuit|costume|uniform|uniforme|robe|kimono)\d*\b/],
 	['footwear', /\b(shoe|shoes|sneakers|scarpe|boot|boots|stivali)\d*\b/],
 	['hosiery', /\b(sock|socks|calzini|tights|stockings|pantyhose|collant|calze)\d*\b/],
-	['accessory', /\b(hat|cap|cappello|glasses|occhiali|glove|gloves|guanti|scarf|sciarpa|belt|cintura|necklace|collana|earring|earrings|orecchini|choker|collarino|bracelet|bracciale|ribbon|fiocco|bow|bracelets|armband|polsino|cuff|tie|cravatta)\d*\b/]
+	['accessory', /\b(hat|cap|cappello|glasses|occhiali|glove|gloves|guanti|scarf|sciarpa|belt|cintura|necklace|collana|earring|earrings|orecchini|choker|collarino|bracelet|bracciale|ribbon|fiocco|bow|bracelets|armband|polsino|cuff|tie|cravatta|accessory|accessories|accessorio|accessori|jewelry|jewellery|ornament|ornaments|armlet|anklet|headwear|hairpin|headdress|headpiece)\d*\b/]
 ] as const;
 export type GarmentLayer = typeof types[number][0] | 'unknown';
 export function garmentLayer(label: string): GarmentLayer {
@@ -29,7 +29,7 @@ export function wardrobeColor(label: string): string | null {
 }
 export function wardrobeIntent(text: string): boolean {
 	const q=wardrobeWords(text);
-	return /\b(cambiati|cambiarti|vestiti|vestirti|vestiamoci|outfit|look|abbigliamento|guardaroba|abbin\w*|indoss\w*|rimett\w*|toglit\w*|mettiti)\b/.test(q) || /\b(hai|sei|ti senti|avrai|fa)\s+(?:troppo\s+|molto\s+)?(?:caldo|freddo)\b/.test(q) || /\b(?:qualcosa|vestiti|abiti)\s+(?:di\s+)?(?:comodo|comodi|elegante|leggero|pesante)\b/.test(q);
+	return /\b(guardaroba|mesh|rivestiti|vestirsi|cambiati|cambiarti|vestiti|vestirti|vestiamoci|outfit|look|abbigliamento|guardaroba|abbin\w*|indoss\w*|rimett\w*|toglit\w*|mettiti)\b/.test(q) || /\b(hai|sei|ti senti|avrai|fa)\s+(?:troppo\s+|molto\s+)?(?:caldo|freddo)\b/.test(q) || /\b(?:qualcosa|vestiti|abiti)\s+(?:di\s+)?(?:comodo|comodi|elegante|leggero|pesante)\b/.test(q);
 }
 export type SavedWardrobePart = { alias: string; allowed: boolean };
 export function restoreWardrobePart(label: string, saved?: SavedWardrobePart): SavedWardrobePart {
@@ -101,4 +101,24 @@ export function parseVisualWardrobe(raw: string, candidates: readonly string[]):
 		}
 		return {description:typeof value.description==='string' ? value.description.slice(0,1800) : '',labels};
 	} catch { return {description:'',labels:[]}; }
+}
+
+export function nextWardrobeBatch<T extends {id:string}>(items: readonly T[], examined: ReadonlySet<string>, count=12): T[] {
+	return items.filter(item=>!examined.has(item.id)).slice(0,count);
+}
+// Use exact aliases, authored names and material names without guessing between
+// distinct garments. No dependence on an exact Italian display label.
+export function matchWardrobeName<T extends {id:string;label:string;rawLabel?:string}>(items: readonly T[], requested: string): T[] {
+	const norm=(value:string)=>wardrobeWords(value).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+	const q=norm(requested);
+	if (!q) return [];
+	const exact=items.filter(item=>norm(item.label)===q || norm(item.rawLabel||'')===q);
+	if(exact.length) return exact;
+	const byToken=items.filter(item=>(' '+norm(item.rawLabel||item.label)+' ').includes(' '+q+' '));
+	return byToken.length===1 ? byToken : [];
+}
+export function explicitMeshCommand(text:string): {label:string;visible:boolean}|null {
+	const q=text.trim().replace(/[?!]+$/,'').trim();
+	const match=/^(?:neliel[,\s]+)?(mostra|nascondi|show|hide)\s+(?:la\s+)?mesh\s+(.+)$/i.exec(q);
+	return match ? {label:match[2].trim(),visible:/^(mostra|show)$/i.test(match[1])} : null;
 }

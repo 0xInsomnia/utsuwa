@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor, checkWardrobeChange, localWardrobeIntent, planLocalWardrobe, parseVisualWardrobe } from './wardrobe-profile.ts';
+import { garmentLayer, protectedMesh, defaultWardrobePermission, restoreWardrobePart, wardrobeIntent, wardrobeColor, checkWardrobeChange, localWardrobeIntent, planLocalWardrobe, parseVisualWardrobe, nextWardrobeBatch, matchWardrobeName, explicitMeshCommand } from './wardrobe-profile.ts';
 test('only recognizable independent clothing is enabled by default',()=>{
  assert.equal(defaultWardrobePermission('Jacket_01'),true);
  assert.equal(garmentLayer('BlackJacket'),'outer');
@@ -45,4 +45,18 @@ test('visual classification accepts only offered ids and high-confidence separat
  const rows=[{id:'a',label:'giacca',confidence:'high',separateClothing:true},{id:'b',label:'top',confidence:'low',separateClothing:true},{id:'c',label:'gonna',confidence:'high',separateClothing:false},{id:'d',label:'scarpe',confidence:'high',separateClothing:true}];
  assert.deepEqual(parseVisualWardrobe(JSON.stringify({description:'capelli viola',parts:rows}),['a','b','c']).labels,[{id:'a',label:'giacca'}]);
  assert.deepEqual(parseVisualWardrobe('not json',['a']).labels,[]);
+});
+
+test('scan advances beyond the first twelve unknown meshes',()=>{
+ const parts=Array.from({length:29},(_,i)=>({id:String(i)}));
+ const done=new Set(nextWardrobeBatch(parts,new Set()).map(p=>p.id));
+ assert.equal(nextWardrobeBatch(parts,done)[0].id,'12');
+ assert.equal(nextWardrobeBatch(parts,new Set(parts.map(p=>p.id))).length,0);
+});
+test('authored names match without requiring manual Italian aliases',()=>{
+ const parts=[{id:'a',label:'giacca',rawLabel:'BlackJacket / Mat_1'},{id:'b',label:'gonna',rawLabel:'Skirt_02'}];
+ assert.equal(matchWardrobeName(parts,'Black Jacket')[0].id,'a');
+ assert.equal(matchWardrobeName(parts,'gonna')[0].id,'b');
+ assert.deepEqual(explicitMeshCommand('Mostra mesh Mesh_12'),{label:'Mesh_12',visible:true});
+ assert.equal(explicitMeshCommand('Togliti la giacca'),null);
 });

@@ -304,10 +304,10 @@
 					<p class="parts-note">Capi gestibili: {avatarParts.filter(part => part.allowed).length}. Per un comando diretto usa il nome esatto del capo, ad esempio “Togliti la giacca”.</p>
 
 					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeVision} onchange={(e) => vrmStore.setWardrobeVision(e.currentTarget.checked)} /> Visione del proprio avatar</label>
-					<p class="parts-note">Se attiva, invia un fotogramma 3D al modello visivo configurato (o al modello chat se supporta immagini) quando chiedi del suo aspetto, dei capelli, del viso o dei vestiti. La descrizione viene riutilizzata finché modello e visibilità non cambiano. Può consumare crediti API; le immagini non vengono salvate in chat. Stato: {vrmStore.wardrobeVisionStatus}</p>
+					<p class="parts-note">Attiva di default; puoi disattivarla. Invia un fotogramma 3D al modello visivo configurato (o al modello chat se supporta immagini) quando chiedi del suo aspetto, dei capelli, del viso o dei vestiti. La descrizione viene riutilizzata finché modello e visibilità non cambiano. Può consumare crediti API; le immagini non vengono salvate in chat. Stato: {vrmStore.wardrobeVisionStatus}</p>
 					{#if vrmStore.appearanceDescription}<p class="parts-note"><strong>Ultima descrizione visiva:</strong> {vrmStore.appearanceDescription}</p><button class="btn btn-secondary parts-reset" onclick={() => vrmStore.clearAppearanceObservation()}>Aggiorna alla prossima domanda</button>{/if}
 					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeReactions} onchange={(e) => vrmStore.setWardrobeReactions(e.currentTarget.checked)} /> Reazioni ai cambi manuali</label>
-					<p class="parts-note">Neliel gestisce sempre tutti i capi identificati. La visione può associare immagini delle singole mesh ai loro nomi; puoi correggere i nomi e le associazioni vengono salvate per modello. Le parti anatomiche e le mesh non identificate restano protette.</p>
+					<p class="parts-note">Neliel gestisce sempre tutti i capi identificati. La visione può associare immagini delle singole mesh ai loro nomi; puoi correggere i nomi e le associazioni vengono salvate per modello. Tutte le mesh sono consultabili; i capi riconosciuti sono gestiti automaticamente. Per un controllo tecnico diretto puoi dire “mostra mesh Nome” o “nascondi mesh Nome”. Per imparare i nomi, chiedi “Analizza il guardaroba”.</p>
 				</div>
 				<div class="parts-list">
 					{#each filteredParts as part (part.id)}
@@ -316,7 +316,7 @@
 								<input type="checkbox" checked={part.visible} onchange={(e) => vrmStore.setPartVisible(part.id, e.currentTarget.checked)} />
 								<span title={part.label}>{part.label}</span>
 							</label>
-							<p class="parts-note">{part.allowed ? 'Gestito da Neliel' : 'Non classificato come capo gestibile'}</p>
+							<p class="parts-note">{part.allowed ? 'Capo gestito da Neliel' : 'Mesh consultabile · da classificare'}</p>
 							<input class="parts-search" aria-label="Nome del capo" placeholder="Nome del capo, es. giacca (facoltativo)" value={part.alias} onchange={(e) => vrmStore.setPartAlias(part.id, e.currentTarget.value)} />
 						</div>
 					{:else}

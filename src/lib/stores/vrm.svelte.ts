@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import { protectedMesh, garmentLayer, wardrobeColor, restoreWardrobePart, defaultWardrobePermission, type SavedWardrobePart } from '$lib/engine/wardrobe-profile';
+import { protectedMesh, garmentLayer, wardrobeColor, restoreWardrobePart, defaultWardrobePermission, nextWardrobeBatch, type SavedWardrobePart } from '$lib/engine/wardrobe-profile';
 import type { VRM } from '@pixiv/three-vrm';
 import type { Mesh } from 'three';
 import type { TouchZone } from '$lib/engine/photo-reactions';
@@ -73,7 +73,8 @@ function createVrmStore() {
 	function setWardrobeActionStatus(value: string) { wardrobeActionStatus = value; }
 	const wardrobeAutonomous = true;
 	let wardrobeReactions = $state(false);
-	let wardrobeVision = $state(false);
+	let wardrobeVision = $state(!browser || localStorage.getItem('neliel-wardrobe-vision-v3') !== 'off');
+	let examinedWardrobeIds = new Set<string>();
 	let visionStatus = $state('Non attiva');
 	let appearanceRevision = $state(0);
 	let appearanceObservation = $state.raw<AppearanceObservation | null>(null);
@@ -97,6 +98,7 @@ function createVrmStore() {
 	}
 	function setWardrobeVision(value: boolean) {
 		wardrobeVision = value;
+		if (browser) localStorage.setItem('neliel-wardrobe-vision-v3',value?'on':'off');
 		clearAppearanceObservation();
 	}
 	function setWardrobeVisionStatus(value: string) { visionStatus = value; }
@@ -187,6 +189,18 @@ function createVrmStore() {
 		for (const item of previous) if (item.visible !== visible) recordAppearanceChange(displayLabel(item.part), visible, 'avatar');
 		return true;
 	}
+	// Technical mesh commands are distinct from automatic wardrobe choices.
+	// An explicit exact mesh request can address any mesh, with verified result.
+	function setExactMeshVisible(id:string, visible:boolean): boolean {
+		const part = avatarParts.find(p=>p.id===id);
+		if (!part || !vrm) return false;
+		const before=part.mesh.visible;
+		part.mesh.visible=visible;
+		if (effectiveVisibility(part)!==visible) {part.mesh.visible=before;return false;}
+		avatarParts=avatarParts.map(p=>p.id===id?{...p,visible}:p);
+		if(before!==visible)recordAppearanceChange(displayLabel(part),visible,'avatar');
+		return true;
+	}
 	function restoreParts() {
 		const changed = avatarParts.filter(part => part.mesh.visible !== part.initial);
 		for (const part of changed) {
@@ -201,8 +215,11 @@ function createVrmStore() {
 			kind:isBulkProtected(part) ? 'protected' : part.allowed ? 'garment' : 'unclassified'}));
 	}
 	function getVisualWardrobeCandidates() {
-		return avatarParts.filter(part => !isBulkProtected(part) && !part.allowed && !part.alias && !part.mesh.parent?.isMesh).slice(0,12).map(part => ({id:part.id,label:part.label}));
+		const candidates = avatarParts.filter(part => !isBulkProtected(part) && !part.allowed);
+		return nextWardrobeBatch(candidates, examinedWardrobeIds).map(part => ({id:part.id,label:part.label}));
 	}
+	function markWardrobeExamined(ids:string[]) { for (const id of ids) examinedWardrobeIds.add(id); }
+	function resetWardrobeScan() { examinedWardrobeIds.clear(); clearAppearanceObservation(); }
 	function applyVisualWardrobeLabels(labels:{id:string;label:string}[]) {
 		let changed = false;
 		avatarParts = avatarParts.map(part => {
@@ -215,7 +232,7 @@ function createVrmStore() {
 	}
 	function getWardrobeTargets() {
 		return avatarParts.filter(part => part.allowed && !isBulkProtected(part)).map(part => ({
-			id: part.id, label: displayLabel(part), visible: effectiveVisibility(part), initial: part.initial,
+			id: part.id, label: displayLabel(part), rawLabel:part.label, visible: effectiveVisibility(part), initial: part.initial,
 			layer: garmentLayer(part.alias || part.label), colorHint: wardrobeColor(part.alias || part.label),
 			// A garment name is an inference; explicit user labels are more reliable.
 			identified: !!part.alias || garmentLayer(part.label) !== 'unknown'
@@ -307,6 +324,7 @@ function createVrmStore() {
 	function setVrm(instance: VRM | null, modelId: string | null = null) {
 		clearAppearanceObservation();
 		appearanceChanges = [];
+		examinedWardrobeIds = new Set();
 		visionStatus = wardrobeVision ? 'Nuovo modello: in attesa di analisi' : 'Non attiva';
 		wardrobeNotice = null;
 		wardrobeActionStatus = 'Nessuna azione AI eseguita';
@@ -522,10 +540,13 @@ function createVrmStore() {
 		setPartAlias,
 		setPartVisible,
 		setWardrobeGroupVisible,
+		setExactMeshVisible,
 		restoreParts,
 		getWardrobeTargets,
 		getWardrobeInventory,
 		getVisualWardrobeCandidates,
+		markWardrobeExamined,
+		resetWardrobeScan,
 		applyVisualWardrobeLabels,
 		consumeWardrobeNotice,
 		setLoading,

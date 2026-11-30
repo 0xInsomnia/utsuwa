@@ -120,12 +120,19 @@
 				const cols = 4, cell = 192, rows = Math.ceil(targets.length / cols);
 				canvas.width = cols * cell; canvas.height = rows * cell;
 				context.fillStyle = '#bfc3cc'; context.fillRect(0,0,canvas.width,canvas.height);
-				const original = parts.map(p => ({mesh:p.mesh,visible:p.mesh.visible}));
+				const original = new Map<import('three').Object3D,{visible:boolean;mask:number}>();
+				avatar.scene.traverse(node=>original.set(node,{visible:node.visible,mask:node.layers.mask}));
+				const lights: {node:import('three').Object3D;mask:number}[]=[];
+				scene.traverse(node=>{if ((node as import('three').Light).isLight) {lights.push({node,mask:node.layers.mask});node.layers.enable(31);}});
 				try {
 					for (let index=0; index<targets.length; index++) {
 						const target = targets[index];
-						if (!target || target.mesh.parent?.isMesh) continue;
-						for (const item of original) item.mesh.visible = item.mesh === target.mesh;
+						if (!target) continue;
+						for (const [node, state] of original) {node.visible=state.visible;node.layers.mask=state.mask;}
+						for (const p of parts) p.mesh.layers.disable(31);
+						target.mesh.layers.set(31);
+						let ancestor:import('three').Object3D|null=target.mesh;
+						while(ancestor){ancestor.visible=true;if(ancestor===avatar.scene)break;ancestor=ancestor.parent;}
 						const partBox = new Box3().setFromObject(target.mesh);
 						if (partBox.isEmpty()) continue;
 						const mid = partBox.getCenter(new Vector3());
@@ -134,6 +141,7 @@
 						const view = new OrthographicCamera(-half*ratio,half*ratio,half,-half,.01,100);
 						view.position.copy(mid).add(new Vector3(0,0,Math.max(4,h*3)));
 						view.lookAt(mid);
+						view.layers.set(31);
 						renderer.render(scene,view);
 						const crop = Math.min(source.width,source.height);
 						const x = index%cols*cell, y = Math.floor(index/cols)*cell;
@@ -142,7 +150,8 @@
 						context.fillStyle='#fff'; context.font='16px sans-serif'; context.fillText(String(index+1),x+8,y+18);
 					}
 				} finally {
-					for (const item of original) item.mesh.visible = item.visible;
+					for (const [node,state] of original){node.visible=state.visible;node.layers.mask=state.mask;}
+					for(const light of lights)light.node.layers.mask=light.mask;
 					renderer.render(scene,liveCamera);
 				}
 				return new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.84));
