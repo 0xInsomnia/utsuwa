@@ -19,12 +19,15 @@ export const STORAGE_INVENTORY = {
 		overlayLocked: 'utsuwa-overlay-locked',
 		imagePrivacyAck: 'utsuwa-image-privacy-ack',
 		imageSearchTool: 'utsuwa-image-search-tool-v1',
+		wardrobeVision: 'utsuwa-wardrobe-vision',
 		legacyPersonaCards: 'utsuwa-persona-cards',
 		legacyPersonaActiveId: 'utsuwa-persona-active-id',
 		// Read before hydration by src/app.html, which can't import this
 		colorMode: 'colorMode'
 	},
 	localStorageModulePrefix: 'utsuwa-module-',
+	// One entry per VRM structure signature: what the app learned about its parts.
+	wardrobePrefix: 'utsuwa-wardrobe-v3:',
 	broadcast: {
 		character: 'utsuwa-character-state',
 		reminders: 'utsuwa-reminders',

@@ -37,6 +37,7 @@
 	import { OnboardingModal } from '$lib/components/onboarding';
 	import { goto } from '$app/navigation';
 	import { localPath } from '$lib/config/links';
+	import { wardrobeStore } from '$lib/stores/wardrobe.svelte';
 	import { vrmStore } from '$lib/stores/vrm.svelte';
 	import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 	import { chatStore } from '$lib/stores/chat.svelte';
@@ -64,6 +65,8 @@
 
 	// Info modal state
 	let showInfoModal = $state(false);
+	// Onboarding visibility (declared before the free-time guard that reads it)
+	let showOnboarding = $state(false);
 	let showBoard = $state(false);
 	// Start in protected chat mode every session. Only an explicit tap enables free time.
 	let freeTime = $state(false);
@@ -75,7 +78,6 @@
 	let lastNewMemory: string | undefined;
 
 	// Onboarding state
-	let showOnboarding = $state(false);
 	let onboardingDismissed = $state(false);
 
 	// Speech bubble state
@@ -194,11 +196,11 @@
 	// Coalesce manual wardrobe changes; wait until the current chat turn is
 	// finished. System events do not count as messages from the user.
 	$effect(() => {
-		const notice = vrmStore.wardrobeNotice;
-		if (!notice || !vrmStore.wardrobeReactions || chatStore.isLoading || photomodeStore.active || showOnboarding || !characterStore.isReady || !modulesStore.isModuleEnabled('consciousness')) return;
+		const notice = wardrobeStore.notice;
+		if (!notice || !wardrobeStore.reactions || chatStore.isLoading || photomodeStore.active || showOnboarding || !characterStore.isReady || !modulesStore.isModuleEnabled('consciousness')) return;
 		const timer = setTimeout(() => {
-			if (chatStore.isLoading || vrmStore.wardrobeNotice?.seq !== notice.seq) return;
-			vrmStore.consumeWardrobeNotice(notice.seq);
+			if (chatStore.isLoading || wardrobeStore.notice?.seq !== notice.seq) return;
+			wardrobeStore.consumeNotice(notice.seq);
 			void handleSend(notice.text, [], { systemEvent: true });
 		}, 900);
 		return () => clearTimeout(timer);

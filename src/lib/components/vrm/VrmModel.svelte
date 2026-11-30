@@ -420,7 +420,7 @@
 				vrm = loadedVrm;
 				group = loadedVrm.scene;
 				animator = createAnimator(loadedVrm);
-				vrmStore.setVrm(loadedVrm, wardrobeModelId);
+				vrmStore.setVrm(loadedVrm, wardrobeModelId, { json: gltf.parser.json, associations: gltf.parser.associations as never });
 				vrmStore.setLoading(false);
 
 				// Start the looping idle and pre-load the talking clip

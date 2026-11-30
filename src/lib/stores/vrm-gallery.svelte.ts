@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { wardrobeStore } from './wardrobe.svelte';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import localforage from 'localforage';
 import { isTauri } from '$lib/services/platform/platform';
@@ -308,7 +309,7 @@ function createVrmGalleryStore() {
 		await vrmStorage.setItem('active-model-id',nextId);
 		await vrmStorage.removeItem('model-blob-'+id);
 		await vrmStorage.removeItem(PREVIEW_KEY_PREFIX+id);
-		if (browser) localStorage.removeItem('neliel-wardrobe-model-v2:'+id);
+		wardrobeStore.forgetModel(id);
 		models = remaining;
 		if (activeModelId === id) { activeModelId = nextId; modelUrl = DEFAULT_MODELS[0].url; }
 		if (model.url.startsWith('blob:')) URL.revokeObjectURL(model.url);

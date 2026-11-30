@@ -9,7 +9,7 @@
 	import { getColorMode, cycleColorMode, type ColorMode } from '$lib/utils/color-mode';
 	import { onMount } from 'svelte';
 	import type { Reminder } from '$lib/types/memory';
-	import { vrmStore } from '$lib/stores/vrm.svelte';
+	import WardrobePanel from '$lib/components/ui/WardrobePanel.svelte';
 
 	interface Props {
 		onInfoClick: () => void;
@@ -31,22 +31,6 @@
 	let remindersOpen = $state(false);
 	let showCamera = $state(false);
 	let showParts = $state(false);
-	let partSearch = $state('');
-	let avatarParts = $derived(vrmStore.avatarParts);
-	let outfitSummary = $derived.by(() => { const parts = vrmStore.avatarParts; return parts.length ? vrmStore.getOutfitSummary() : null; });
-	let filteredParts = $derived(avatarParts.filter(part => (part.label + ' ' + part.alias).toLowerCase().includes(partSearch.trim().toLowerCase())));
-	let recognizedIds = $derived.by(() => { const parts = avatarParts; return vrmStore.getBulkWardrobeCandidates(parts.map(p => p.id)); });
-	let filteredCandidateIds = $derived.by(() => vrmStore.getBulkWardrobeCandidates(filteredParts.map(p => p.id), false));
-	let bulkPending = $state(false);
-	function authorizeFiltered() {
-		if (!bulkPending) { bulkPending = true; return; }
-		vrmStore.setPartsAllowed(filteredCandidateIds, true);
-		bulkPending = false;
-	}
-	$effect(() => { partSearch; showParts; vrmStore.vrm; bulkPending = false; });
-	$effect(() => {
-		if (vrmStore.vrm) partSearch = '';
-	});
 	let colorMode = $state<ColorMode>('system');
 	let rootEl = $state<HTMLDivElement | null>(null);
 	let showArModal = $state(false);
@@ -282,48 +266,7 @@
 		</div>
 
 		{#if showParts}
-			<section class="parts-panel" aria-label="Vestiti e accessori">
-				<div class="parts-header">
-					<strong>Vestiti e accessori</strong>
-					<button class="btn btn-secondary btn-icon" aria-label="Chiudi pannello" onclick={() => (showParts = false)}><Icon name="x" size={16} /></button>
-				</div>
-				<p class="parts-note">Assegna nomi ai capi per farli riconoscere all’AI. Non serve autorizzarla a cambiarli per farle conoscere l’abbigliamento.</p>
-				<input class="parts-search" aria-label="Cerca elemento" placeholder="Cerca mesh o materiale..." bind:value={partSearch} />
-				<button class="btn btn-secondary parts-reset" onclick={() => vrmStore.restoreParts()} disabled={avatarParts.length === 0}>Ripristina originale</button>
-				{#if outfitSummary}
-					<div class="wardrobe-item">
-						<strong>Stato comunicato all'AI</strong>
-						<p class="parts-note">Indossati: {outfitSummary.worn.join(', ') || 'nessun capo identificato'}</p>
-						<p class="parts-note">Nascosti: {outfitSummary.hidden.join(', ') || 'nessun capo identificato'}</p>
-						{#if outfitSummary.partial.length}<p class="parts-note">Parziali: {outfitSummary.partial.join(', ')}</p>{/if}
-						<p class="parts-note">Mesh non identificate come vestiti: {outfitSummary.unknown}. I nomi dedotti sono da verificare.</p>
-					</div>
-				{/if}
-				<div class="wardrobe-settings">
-					<p class="parts-note"><strong>Ultimo comando AI:</strong> {vrmStore.wardrobeActionStatus}</p>
-					<p class="parts-note">Capi gestibili: {avatarParts.filter(part => part.allowed).length}. Per un comando diretto usa il nome esatto del capo, ad esempio “Togliti la giacca”.</p>
-
-					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeVision} onchange={(e) => vrmStore.setWardrobeVision(e.currentTarget.checked)} /> Visione del proprio avatar</label>
-					<p class="parts-note">Attiva di default; puoi disattivarla. Invia un fotogramma 3D al modello visivo configurato (o al modello chat se supporta immagini) quando chiedi del suo aspetto, dei capelli, del viso o dei vestiti. La descrizione viene riutilizzata finché modello e visibilità non cambiano. Può consumare crediti API; le immagini non vengono salvate in chat. Stato: {vrmStore.wardrobeVisionStatus}</p>
-					{#if vrmStore.appearanceDescription}<p class="parts-note"><strong>Ultima descrizione visiva:</strong> {vrmStore.appearanceDescription}</p><button class="btn btn-secondary parts-reset" onclick={() => vrmStore.clearAppearanceObservation()}>Aggiorna alla prossima domanda</button>{/if}
-					<label class="part-row"><input type="checkbox" checked={vrmStore.wardrobeReactions} onchange={(e) => vrmStore.setWardrobeReactions(e.currentTarget.checked)} /> Reazioni ai cambi manuali</label>
-					<p class="parts-note">Neliel gestisce sempre tutti i capi identificati. La visione può associare immagini delle singole mesh ai loro nomi; puoi correggere i nomi e le associazioni vengono salvate per modello. Tutte le mesh sono consultabili; i capi riconosciuti sono gestiti automaticamente. Per un controllo tecnico diretto puoi dire “mostra mesh Nome” o “nascondi mesh Nome”. Per imparare i nomi, chiedi “Analizza il guardaroba”.</p>
-				</div>
-				<div class="parts-list">
-					{#each filteredParts as part (part.id)}
-						<div class="wardrobe-item">
-							<label class="part-row">
-								<input type="checkbox" checked={part.visible} onchange={(e) => vrmStore.setPartVisible(part.id, e.currentTarget.checked)} />
-								<span title={part.label}>{part.label}</span>
-							</label>
-							<p class="parts-note">{part.allowed ? 'Capo gestito da Neliel' : 'Mesh consultabile · da classificare'}</p>
-							<input class="parts-search" aria-label="Nome del capo" placeholder="Nome del capo, es. giacca (facoltativo)" value={part.alias} onchange={(e) => vrmStore.setPartAlias(part.id, e.currentTarget.value)} />
-						</div>
-					{:else}
-						<p class="parts-note">{avatarParts.length ? 'Nessun elemento trovato.' : 'Carica un modello VRM.'}</p>
-					{/each}
-				</div>
-			</section>
+			<WardrobePanel onClose={() => (showParts = false)} />
 		{/if}
 
 		{#if showCamera}
@@ -339,36 +282,6 @@
 {/if}
 
 <style>
-	.parts-panel {
-		position: absolute;
-		top: 3.25rem;
-		right: 3.25rem;
-		width: min(280px, calc(100vw - 5.5rem));
-		max-height: min(65dvh, 480px);
-		overflow-y: auto;
-		background: var(--bg-primary, #202020);
-		color: var(--text-primary, #fff);
-		border: 1px solid var(--border-light, #777);
-		border-radius: var(--radius-md, 12px);
-		box-shadow: 0 8px 24px #0005;
-		padding: 0.75rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		z-index: 60;
-	}
-	.parts-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-	.parts-note { margin: 0; font-size: 0.8rem; color: var(--text-secondary, #aaa); }
-	.parts-search { width: 100%; min-width: 0; padding: 0.55rem; background: var(--bg-secondary, #303030); color: inherit; border: 1px solid var(--border-light, #777); border-radius: 6px; font-size: 0.85rem; }
-	.parts-reset { width: 100%; font-size: 0.8rem; }
-	.wardrobe-item { padding: 0.4rem; border: 1px solid var(--border-light); border-radius: 6px; }
-	.wardrobe-settings { border-bottom: 1px solid var(--border-light); padding-bottom: 0.5rem; }
-	.wardrobe-allow { color: var(--text-secondary); font-size: 0.75rem; }
-	.bulk-permissions { display: flex; flex-direction: column; gap: .45rem; border-bottom: 1px solid var(--border-light); padding-bottom: .6rem; }
-	.bulk-permissions .btn { min-height: 38px; white-space: normal; font-size: .8rem; }
-	.parts-list { display: flex; flex-direction: column; gap: 0.25rem; }
-	.part-row { display: flex; align-items: center; gap: 0.5rem; min-height: 36px; padding: 0.3rem; cursor: pointer; font-size: 0.82rem; overflow-wrap: anywhere; }
-	.part-row input { flex-shrink: 0; width: 18px; height: 18px; accent-color: #00b2ff; }
 	.top-right-buttons {
 		position: fixed;
 		top: 1rem;

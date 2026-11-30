@@ -58,6 +58,12 @@ test('companion chat preserves native speech across direct and hosted state bloc
 		},
 		vrmStore: { startTalking: () => {}, setThinking: (value: boolean) => { thinking.push(value); } },
 		animationLibraryStore: { enabledForLlm: [] },
+		// No avatar is loaded in these transport tests: the wardrobe turn is a no-op.
+		wardrobeStore: {
+			ready: false, visionEnabled: false, appearanceRevision: 0, visionFailures: 0,
+			compactContext: () => '', getAppearanceObservation: () => '', saveAppearanceObservation: () => false,
+			captureAvatarImage: async () => null, addLog: () => {}, onAttach: () => () => {}, pendingVision: () => []
+		},
 		reminderStore: { upcoming: [] },
 		ttsStore: {
 			beginStreaming: async () => {
@@ -117,7 +123,7 @@ test('companion chat preserves native speech across direct and hosted state bloc
 	};
 	for (const [path, name] of Object.entries({
 		chat: 'chatStore', character: 'characterStore', persona: 'personaStore', settings: 'settingsStore',
-		modules: 'modulesStore', vrm: 'vrmStore', 'animation-library': 'animationLibraryStore', reminders: 'reminderStore', tts: 'ttsStore', mcp: 'mcpStore', 'chat-hint': 'chatHintStore', 'chat-draft': 'chatDraftStore'
+		modules: 'modulesStore', vrm: 'vrmStore', wardrobe: 'wardrobeStore', 'animation-library': 'animationLibraryStore', reminders: 'reminderStore', tts: 'ttsStore', mcp: 'mcpStore', 'chat-hint': 'chatHintStore', 'chat-draft': 'chatDraftStore'
 	})) replacements[`src/lib/stores/${path}.svelte`] = `export const ${name} = globalThis.__utsuwaChatIntegration.${name};`;
 	const server = await createServer({
 		root, configFile: false, server: { middlewareMode: true }, appType: 'custom',

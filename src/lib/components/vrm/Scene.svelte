@@ -20,6 +20,7 @@
 	import ArPlacement from './ArPlacement.svelte';
 	import VrmModel from './VrmModel.svelte';
 	import { vrmStore } from '$lib/stores/vrm.svelte';
+	import { wardrobeStore } from '$lib/stores/wardrobe.svelte';
 	import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 	import { displayStore } from '$lib/stores/display.svelte';
 	import { photomodeStore, type CaptureOptions } from '$lib/stores/photomode.svelte';
@@ -93,90 +94,129 @@
 		// canvas, and hand back a PNG blob. Restores the live pixel ratio after.
 		// Independent low-resolution capture for opted-in avatar awareness.
 		// Capture only the WebGL scene, never the UI, camera or user's photos.
-		const unregisterAvatarCapture = vrmStore.registerAvatarCapture(async (ids) => {
+		// Two independent captures, never the UI, the user's camera or photos:
+		// a full-body + portrait frame for appearance questions, and a numbered
+		// sheet of single parts for wardrobe identification.
+		function avatarFrame() {
 			const avatar = vrmStore.vrm;
 			const liveCamera = camera.current;
 			if (!renderer || !scene || !liveCamera || !avatar || renderer.xr.isPresenting) return null;
 			const source = renderer.domElement;
 			if (!source.width || !source.height) return null;
+			avatar.scene.updateWorldMatrix(true, true);
+			return { avatar, liveCamera, source, ratio: source.width / source.height };
+		}
+		// Render one orthographic view of `target` into a rectangle of `context`.
+		// Only layer 31 is drawn, so floor, backdrop and AR content stay out.
+		function drawView(ctx: CanvasRenderingContext2D, source: HTMLCanvasElement, ratio: number, target: Vector3, vertical: number, x: number, y: number, width: number, height: number, depth: number) {
+			const panelRatio = width / height;
+			const half = (vertical / 2) * Math.max(1, panelRatio / ratio);
+			const view = new OrthographicCamera(-half * ratio, half * ratio, half, -half, 0.01, Math.max(100, depth * 20));
+			view.position.copy(target).add(new Vector3(0, 0, Math.max(4, depth * 3)));
+			view.lookAt(target);
+			view.layers.set(31);
+			renderer!.render(scene!, view);
+			const cropWidth = Math.min(source.width, source.height * panelRatio);
+			const cropHeight = Math.min(source.height, source.width / panelRatio);
+			ctx.drawImage(source, (source.width - cropWidth) / 2, (source.height - cropHeight) / 2, cropWidth, cropHeight, x, y, width, height);
+		}
+		// Put only the given meshes on layer 31 (with the lights) for the
+		// duration of `draw`, then restore every layer mask and re-render.
+		async function isolated<T>(draw: (show: (meshes: import('three').Object3D[]) => void) => T): Promise<T> {
+			const frame = avatarFrame()!;
+			const original = new Map<import('three').Object3D, { visible: boolean; mask: number }>();
+			frame.avatar.scene.traverse((node) => original.set(node, { visible: node.visible, mask: node.layers.mask }));
+			const lights: { node: import('three').Object3D; mask: number }[] = [];
+			scene!.traverse((node) => { if ((node as import('three').Light).isLight) { lights.push({ node, mask: node.layers.mask }); node.layers.enable(31); } });
+			const show = (meshes: import('three').Object3D[]) => {
+				for (const [node, state] of original) { node.visible = state.visible; node.layers.mask = state.mask; node.layers.disable(31); }
+				for (const mesh of meshes) {
+					mesh.layers.enable(31);
+					let ancestor: import('three').Object3D | null = mesh;
+					while (ancestor) { ancestor.visible = true; if (ancestor === frame.avatar.scene) break; ancestor = ancestor.parent; }
+				}
+			};
+			try {
+				return draw(show);
+			} finally {
+				for (const [node, state] of original) { node.visible = state.visible; node.layers.mask = state.mask; }
+				for (const light of lights) light.node.layers.mask = light.mask;
+				renderer!.render(scene!, frame.liveCamera);
+			}
+		}
+		const unregisterAvatarCapture = wardrobeStore.registerCapture(async () => {
+			const frame = avatarFrame();
+			if (!frame) return null;
+			const { avatar, source, ratio } = frame;
 			const canvas = document.createElement('canvas');
 			canvas.width = 768;
 			canvas.height = 512;
-			const context = canvas.getContext('2d');
-			if (!context) return null;
-			context.fillStyle = '#bfc3cc';
-			context.fillRect(0, 0, canvas.width, canvas.height);
-			avatar.scene.updateWorldMatrix(true, true);
+			const ctx = canvas.getContext('2d');
+			if (!ctx) return null;
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
 			const box = new Box3().setFromObject(avatar.scene);
 			if (box.isEmpty()) return null;
 			const center = box.getCenter(new Vector3());
 			const dimensions = box.getSize(new Vector3());
 			const h = Math.max(dimensions.y, 0.1);
 			const head = avatar.humanoid.getNormalizedBoneNode('head')?.getWorldPosition(new Vector3());
-			const ratio = source.width / source.height;
-			if (ids?.length) {
-				const parts = vrmStore.avatarParts;
-				const targets = ids.slice(0,12).map(id => parts.find(p => p.id === id));
-				const cols = 4, cell = 192, rows = Math.ceil(targets.length / cols);
-				canvas.width = cols * cell; canvas.height = rows * cell;
-				context.fillStyle = '#bfc3cc'; context.fillRect(0,0,canvas.width,canvas.height);
-				const original = new Map<import('three').Object3D,{visible:boolean;mask:number}>();
-				avatar.scene.traverse(node=>original.set(node,{visible:node.visible,mask:node.layers.mask}));
-				const lights: {node:import('three').Object3D;mask:number}[]=[];
-				scene.traverse(node=>{if ((node as import('three').Light).isLight) {lights.push({node,mask:node.layers.mask});node.layers.enable(31);}});
-				try {
-					for (let index=0; index<targets.length; index++) {
-						const target = targets[index];
-						if (!target) continue;
-						for (const [node, state] of original) {node.visible=state.visible;node.layers.mask=state.mask;}
-						for (const p of parts) p.mesh.layers.disable(31);
-						target.mesh.layers.set(31);
-						let ancestor:import('three').Object3D|null=target.mesh;
-						while(ancestor){ancestor.visible=true;if(ancestor===avatar.scene)break;ancestor=ancestor.parent;}
-						const partBox = new Box3().setFromObject(target.mesh);
-						if (partBox.isEmpty()) continue;
-						const mid = partBox.getCenter(new Vector3());
-						const size = partBox.getSize(new Vector3());
-						const half = Math.max(size.y,size.x,0.06)*0.63*Math.max(1,1/ratio);
-						const view = new OrthographicCamera(-half*ratio,half*ratio,half,-half,.01,100);
-						view.position.copy(mid).add(new Vector3(0,0,Math.max(4,h*3)));
-						view.lookAt(mid);
-						view.layers.set(31);
-						renderer.render(scene,view);
-						const crop = Math.min(source.width,source.height);
-						const x = index%cols*cell, y = Math.floor(index/cols)*cell;
-						context.drawImage(source,(source.width-crop)/2,(source.height-crop)/2,crop,crop,x,y,cell,cell);
-						context.fillStyle='#111'; context.fillRect(x,y,cell,24);
-						context.fillStyle='#fff'; context.font='16px sans-serif'; context.fillText(String(index+1),x+8,y+18);
-					}
-				} finally {
-					for (const [node,state] of original){node.visible=state.visible;node.layers.mask=state.mask;}
-					for(const light of lights)light.node.layers.mask=light.mask;
-					renderer.render(scene,liveCamera);
-				}
-				return new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.84));
-			}
-			// A temporary camera renders independent of the user's zoom and pan.
-			// Crop the center to each panel's aspect; never change live camera state.
-			function panel(target: Vector3, vertical: number, x: number, width: number, height: number) {
-				const panelRatio = width / height;
-				const half = vertical / 2 * Math.max(1, panelRatio / ratio);
-				const view = new OrthographicCamera(-half * ratio, half * ratio, half, -half, 0.01, Math.max(100, h * 20));
-				view.position.copy(target).add(new Vector3(0, 0, Math.max(4, h * 3)));
-				view.lookAt(target);
-				renderer.render(scene, view);
-				const cropWidth = Math.min(source.width, source.height * panelRatio);
-				const cropHeight = Math.min(source.height, source.width / panelRatio);
-				context!.drawImage(source, (source.width-cropWidth)/2, (source.height-cropHeight)/2, cropWidth, cropHeight, x, 0, width, height);
-			}
-			try {
-				panel(center, Math.max(h * 1.16, dimensions.x * 1.12 / (384/512)), 0, 384, 512);
+			// What is currently drawn, as the user sees it.
+			const drawn: import('three').Object3D[] = [];
+			avatar.scene.traverse((node) => {
+				if (!(node as import('three').Mesh).isMesh) return;
+				let n: import('three').Object3D | null = node, shown = true;
+				while (n) { if (!n.visible) { shown = false; break; } if (n === avatar.scene) break; n = n.parent; }
+				if (shown) drawn.push(node);
+			});
+			await isolated((show) => {
+				show(drawn);
+				drawView(ctx, source, ratio, center, Math.max(h * 1.16, (dimensions.x * 1.12) / (384 / 512)), 0, 0, 384, 512, h);
 				const portrait = head ? head.clone().add(new Vector3(0, h * 0.055, 0)) : center.clone().add(new Vector3(0, h * 0.32, 0));
-				panel(portrait, h * 0.36, 384, 384, 512);
-			} finally {
-				renderer.render(scene, liveCamera);
-			}
-			return new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+				drawView(ctx, source, ratio, portrait, h * 0.36, 384, 0, 384, 512, h);
+			});
+			return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+		}, async (cells) => {
+			const frame = avatarFrame();
+			if (!frame || !cells.length) return null;
+			const { avatar, source, ratio } = frame;
+			const body = new Box3().setFromObject(avatar.scene);
+			const h = Math.max(body.getSize(new Vector3()).y, 0.1);
+			const cols = 2, cellW = 512, cellH = 256, head = 26;
+			const rows = Math.ceil(cells.length / cols);
+			const canvas = document.createElement('canvas');
+			canvas.width = cols * cellW;
+			canvas.height = rows * (cellH + head);
+			const ctx = canvas.getContext('2d');
+			if (!ctx) return null;
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			await isolated((show) => {
+				cells.forEach((cell, index) => {
+					const x = (index % cols) * cellW, y = Math.floor(index / cols) * (cellH + head);
+					// Bounds of the part in its current pose (skinning applied).
+					const box = new Box3();
+					for (const mesh of cell.meshes) box.union(new Box3().setFromObject(mesh, true));
+					if (!box.isEmpty()) {
+						const mid = box.getCenter(new Vector3());
+						const size = box.getSize(new Vector3());
+						show(cell.meshes);
+						drawView(ctx, source, ratio, mid, Math.max(size.y, size.x, 0.05) * 1.18, x, y + head, cellW / 2, cellH, h);
+						// Right half: the part worn on the body for context.
+						show([...cell.context, ...cell.meshes]);
+						const fullMid = body.getCenter(new Vector3());
+						drawView(ctx, source, ratio, fullMid, h * 1.08, x + cellW / 2, y + head, cellW / 2, cellH, h);
+					}
+					ctx.fillStyle = '#111111';
+					ctx.fillRect(x, y, cellW, head);
+					ctx.fillStyle = '#ffffff';
+					ctx.font = 'bold 18px sans-serif';
+					ctx.fillText(String(index + 1), x + 10, y + 19);
+					ctx.strokeStyle = '#888888';
+					ctx.strokeRect(x + 0.5, y + 0.5, cellW - 1, cellH + head - 1);
+				});
+			});
+			return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
 		});
 
 		const unregisterCapture = photomodeStore.registerCapture(async (options: CaptureOptions) => {
