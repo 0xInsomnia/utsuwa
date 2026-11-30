@@ -100,7 +100,7 @@
 						</label>
 						<p class="parts-note">{describe(item)}{item.wearable ? ' · gestibile dall AI' : ''}</p>
 						{#if showTechnical}
-							<p class="parts-note mono">{item.id} · {item.nodeName} › {item.materialName || '—'} · {item.meshNames.length} mesh · {item.triangles} triangoli · {item.pieces} pezzi · ossa: {regions(item)}</p>
+							<p class="parts-note mono">{item.id} · {item.nodeName} › {item.materialName || '—'} · {item.meshNames.length} mesh · {item.triangles} triangoli · {item.pieces} {item.pieces === 1 ? 'pezzo' : 'pezzi'} · ossa: {regions(item)}</p>
 							<p class="parts-note">Motivo: {item.classification.reason}</p>
 							<input class="parts-search" aria-label="Correggi nome" placeholder="Correggi il nome (facoltativo, es. giacca)" value={item.classification.source === 'user' ? item.classification.label : ''} onchange={(e) => correct(item, e.currentTarget.value)} />
 						{/if}
