@@ -33,7 +33,8 @@ export interface ElementDescriptor {
 }
 
 // Words that name where a part is attached rather than what it is.
-const CONTAINER_WORDS = new Set(['body', 'basebody', 'head', 'hand', 'hands', 'corpo', 'testa', 'mano', 'mani']);
+const ACCESSORY_MARKERS = new Set(['acc', 'acce', 'accessory', 'accessories', 'accessorio', 'accessori', 'ornament', 'ornaments', 'decoration', 'charm']);
+const CONTAINER_WORDS = new Set(['body', 'basebody', 'head', 'hand', 'hands', 'ear', 'ears', 'corpo', 'testa', 'mano', 'mani', 'orecchio', 'orecchie']);
 
 function categoryOfLayer(layer: GarmentLayer): WardrobeCategory {
 	return layer === 'accessory' || layer === 'headwear' ? 'accessory' : 'clothing';
@@ -56,6 +57,8 @@ export function classifyName(raw: string, strong: boolean): Classification | nul
 	const sig = nameSignals(raw);
 	const confidence: Confidence = strong ? 'high' : 'medium';
 	const words = tokens(raw);
+	// "Skirt_Acc", "Hair_Ornament": an accessory placed on something else.
+	if (sig.layers.length > 1 && sig.layers.includes('accessory') && words.some((w) => ACCESSORY_MARKERS.has(w))) sig.layers = ['accessory'];
 	if (sig.layers.length) {
 		const specificAnatomy = sig.anatomy && words.some((w) => !CONTAINER_WORDS.has(w) && nameSignals(w).anatomy);
 		const layer = pickLayer(sig.layers);
@@ -113,9 +116,19 @@ export function classifyElement(d: ElementDescriptor, ctx: ClassifyContext): Cla
 		const c = classifyName(name, true);
 		if (c) { byName = c; break; }
 	}
-	if (!byName) for (const name of [...d.meshNames, d.nodeName]) {
-		const c = classifyName(name, false);
-		if (c) { byName = c; break; }
+	// A generic material ("Candace_clothes_1", shared by many garments) says
+	// only "clothing"; a specific mesh or node name ("Heels", "Skirt") says
+	// which garment, and together they are reliable.
+	if (!byName || (byName.category === 'clothing' && !byName.layer)) {
+		for (const name of [...d.meshNames, d.nodeName]) {
+			const c = classifyName(name, false);
+			if (!c) continue;
+			if (!byName) { byName = c; break; }
+			if (c.layer && (c.category === 'clothing' || c.category === 'accessory')) {
+				byName = { ...c, confidence: 'high', reason: byName.reason + '; ' + c.reason };
+				break;
+			}
+		}
 	}
 	const regions = mainRegions(d.features.regions);
 	const wholeBody = looksLikeWholeBody(d.features);

@@ -232,3 +232,40 @@ test('Italian plurals and synonyms reach learned labels; plain questions need no
 	assert.equal(isQuestionOnly('Ti togli la giacca?'), false);
 	assert.equal(comfortIntent('Vestiti!'), 'restore');
 });
+
+test('generic shared materials defer to specific mesh names (Candace-style models)', () => {
+	const f = { triangles: 300, regions: {}, pieces: 1, largestPiece: 1, hasMorphTargets: false };
+	const c = (node: string, mat: string) => classifyElement({ nodeName: node, meshNames: [node], materialNames: [mat], features: f }, { bodyRegions: new Set() });
+	assert.deepEqual([c('Heels', 'Candace_clothes_1').layer, c('Heels', 'Candace_clothes_1').label, c('Heels', 'Candace_clothes_1').confidence], ['footwear', 'tacchi', 'high']);
+	assert.equal(c('Skirt', 'Candace_clothes_3').layer, 'lower');
+	assert.equal(c('Skirt_Acc', 'Candace_clothes_2').category, 'accessory');
+	assert.equal(c('Skirt_Acc', 'Candace_clothes_2').label, 'accessorio della gonna');
+	assert.equal(c('Ankle_Acc', 'Candace_clothes_1').label, 'accessorio alla caviglia');
+	assert.equal(c('Bloomers', 'Candace_clothes_1').layer, 'underwear');
+	assert.equal(c('Bangle', 'Candace_clothes_2').label, 'bracciale');
+	assert.equal(c('Body', 'Candace_Body').category, 'anatomy');
+});
+
+test('a learned label beats the shared node name ("Skirt" node holding a top)', () => {
+	const skirt = el('E21', 'gonna lunga a pannelli', { layer: 'lower', source: 'vision', names: ['Skirt', 'Candace_clothes_3'] });
+	const top = el('E20', 'top bianco e viola con fascia in vita', { layer: 'upper', contains: ['top', 'fascia'], source: 'vision', names: ['Skirt', 'Candace_clothes_1'] });
+	const charms = el('E19', 'pendenti dorati', { layer: 'accessory', category: 'accessory', source: 'vision', names: ['Skirt', 'Candace_clothes_2'] });
+	assert.deepEqual(matchPhrase('gonna', [skirt, top, charms]).map((m) => m.element.id), ['E21']);
+	assert.deepEqual(matchPhrase('pendenti', [skirt, top, charms]).map((m) => m.element.id), ['E19']);
+	// Without any learned label the node name still finds the part.
+	const named = el('E22', 'gonna', { layer: 'lower', names: ['Skirt'] });
+	assert.deepEqual(matchPhrase('skirt', [named]).map((m) => m.element.id), ['E22']);
+});
+
+test('accessories of the same node follow their garment, other garments do not', async () => {
+	const { withAttachedAccessories } = await import('./plan.ts');
+	const skirt = el('E21', 'gonna lunga', { layer: 'lower', node: 'Skirt' });
+	const charms = el('E19', 'pendenti dorati', { layer: 'accessory', category: 'accessory', node: 'Skirt' });
+	const top = el('E20', 'top', { layer: 'upper', node: 'Skirt' });
+	const bangle = el('E7', 'bracciale', { layer: 'accessory', category: 'accessory', node: 'Bangle' });
+	const all = [skirt, charms, top, bangle];
+	const out = withAttachedAccessories(enforcePolicy([{ id: 'E21', visible: false }], all, 'togliti la gonna'), all);
+	assert.deepEqual(out.filter((d) => d.allowed).map((d) => d.action.id), ['E21', 'E19']);
+	const refused = withAttachedAccessories(enforcePolicy([{ id: 'E21', visible: false }], all, 'hai caldo?'), all);
+	assert.deepEqual(refused.filter((d) => d.allowed), []);
+});

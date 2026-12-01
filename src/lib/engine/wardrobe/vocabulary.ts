@@ -101,14 +101,14 @@ export const LAYER_WORDS: Record<GarmentLayer, string[]> = {
 		'gonna', 'gonne', 'gonnellina', 'minigonna', 'pantaloni', 'pantalone', 'pantaloncini', 'shorts', 'calzoncini', 'jeans'],
 	full: ['onepiece', 'dress', 'dresses', 'gown', 'robe', 'kimono', 'yukata', 'jumpsuit', 'overall', 'overalls', 'bodysuit', 'leotard', 'swimsuit', 'uniform', 'costume', 'outfit', 'suit', 'apron',
 		'vestito', 'vestitino', 'abito', 'abitino', 'tuta', 'costume', 'divisa', 'uniforme', 'grembiule', 'accappatoio', 'vestaglia'],
-	underwear: ['underwear', 'bra', 'bras', 'panties', 'panty', 'lingerie', 'briefs', 'boxers', 'bikini', 'undershirt', 'intimo', 'reggiseno', 'mutande', 'mutandine', 'slip', 'perizoma', 'biancheria'],
+	underwear: ['bloomers', 'bloomer', 'culotte', 'underwear', 'bra', 'bras', 'panties', 'panty', 'lingerie', 'briefs', 'boxers', 'bikini', 'undershirt', 'intimo', 'reggiseno', 'mutande', 'mutandine', 'slip', 'perizoma', 'biancheria'],
 	footwear: ['stivaletti', 'shoe', 'shoes', 'boot', 'boots', 'sneaker', 'sneakers', 'heels', 'sandal', 'sandals', 'loafer', 'loafers', 'slipper', 'slippers', 'footwear', 'pumps',
 		'scarpa', 'scarpe', 'scarpette', 'stivale', 'stivali', 'stivaletti', 'sandalo', 'sandali', 'ciabatte', 'pantofole', 'tacchi', 'decolte', 'mocassini'],
-	hosiery: ['sock', 'socks', 'stocking', 'stockings', 'tights', 'pantyhose', 'kneehigh', 'legwear', 'legwarmer', 'calza', 'calze', 'calzini', 'calzettoni', 'collant', 'parigine', 'autoreggenti', 'scaldamuscoli'],
-	headwear: ['cappelli', 'cerchietti', 'hat', 'hats', 'cap', 'caps', 'beret', 'helmet', 'crown', 'tiara', 'headband', 'hairband', 'headwear', 'hood', 'beanie', 'bonnet', 'veil',
+	hosiery: ['gambali', 'gambale', 'parastinchi', 'gaiters', 'gaiter', 'legging', 'sock', 'socks', 'stocking', 'stockings', 'tights', 'pantyhose', 'kneehigh', 'legwear', 'legwarmer', 'calza', 'calze', 'calzini', 'calzettoni', 'collant', 'parigine', 'autoreggenti', 'scaldamuscoli'],
+	headwear: ['diadema', 'diademi', 'circlet', 'headpiece', 'cappelli', 'cerchietti', 'hat', 'hats', 'cap', 'caps', 'beret', 'helmet', 'crown', 'tiara', 'headband', 'hairband', 'headwear', 'hood', 'beanie', 'bonnet', 'veil',
 		'cappello', 'cappellino', 'berretto', 'basco', 'casco', 'corona', 'coroncina', 'cerchietto', 'fascia', 'velo', 'cappuccio', 'cuffia'],
-	handwear: ['glove', 'gloves', 'mitten', 'mittens', 'armwarmer', 'guanto', 'guanti', 'manicotti'],
-	accessory: ['fermagli', 'forcine', 'mollette', 'fermacapelli', 'spille', 'collanina', 'ciondolo', 'catenina', 'orecchino', 'bracciali', 'polsino', 'fiocchetto', 'nastri', 'sciarpe', 'foulard', 'cinture', 'occhialini', 'giarrettiere', 'cerchietti', 'accessory', 'accessories', 'acce', 'acc', 'glasses', 'sunglasses', 'eyepatch', 'earring', 'earrings', 'piercing', 'necklace', 'choker', 'collar', 'bracelet', 'bracelets', 'ring', 'rings', 'belt', 'belts', 'ribbon', 'ribbons', 'bow', 'bows', 'scarf', 'tie', 'necktie', 'bowtie', 'bag', 'backpack', 'wing', 'wings', 'hairpin', 'clip', 'pin', 'brooch', 'badge', 'chain', 'strap', 'straps', 'garter', 'harness', 'pendant', 'headphones', 'mask', 'watch', 'ornament', 'ornaments', 'jewelry', 'jewellery', 'cuff', 'cuffs', 'armband', 'anklet', 'decoration', 'charm',
+	handwear: ['forearm', 'armguard', 'armguards', 'parabraccio', 'glove', 'gloves', 'mitten', 'mittens', 'armwarmer', 'guanto', 'guanti', 'manicotti'],
+	accessory: ['ornamento', 'ornamenti', 'pendente', 'pendenti', 'nappa', 'nappe', 'gemma', 'gemme', 'gem', 'gems', 'jewel', 'jewels', 'tassel', 'bangle', 'bangles', 'pouch', 'pouches', 'bracer', 'bracers', 'gauntlet', 'gauntlets', 'armlet', 'armlets', 'anklets', 'legband', 'tassel', 'tassels', 'borsello', 'marsupio', 'fermagli', 'forcine', 'mollette', 'fermacapelli', 'spille', 'collanina', 'ciondolo', 'catenina', 'orecchino', 'bracciali', 'polsino', 'fiocchetto', 'nastri', 'sciarpe', 'foulard', 'cinture', 'occhialini', 'giarrettiere', 'cerchietti', 'accessory', 'accessories', 'acce', 'acc', 'glasses', 'sunglasses', 'eyepatch', 'earring', 'earrings', 'piercing', 'necklace', 'choker', 'collar', 'bracelet', 'bracelets', 'ring', 'rings', 'belt', 'belts', 'ribbon', 'ribbons', 'bow', 'bows', 'scarf', 'tie', 'necktie', 'bowtie', 'bag', 'backpack', 'wing', 'wings', 'hairpin', 'clip', 'pin', 'brooch', 'badge', 'chain', 'strap', 'straps', 'garter', 'harness', 'pendant', 'headphones', 'mask', 'watch', 'ornament', 'ornaments', 'jewelry', 'jewellery', 'cuff', 'cuffs', 'armband', 'anklet', 'decoration', 'charm',
 		'accessorio', 'accessori', 'occhiali', 'benda', 'orecchino', 'orecchini', 'collana', 'collane', 'collarino', 'girocollo', 'bracciale', 'braccialetto', 'braccialetti', 'anello', 'anelli', 'cintura', 'cinta', 'fiocco', 'fiocchi', 'nastro', 'nastrino', 'sciarpa', 'cravatta', 'papillon', 'borsa', 'borsetta', 'zaino', 'ali', 'forcina', 'fermaglio', 'mollettina', 'molletta', 'spilla', 'catena', 'catenina', 'giarrettiera', 'ciondolo', 'cuffie', 'maschera', 'orologio', 'polsino', 'polsini', 'cavigliera', 'gioiello', 'gioielli']
 };
 
@@ -219,7 +219,8 @@ const IT_NAMES: [string[], string][] = [
 	[['swimsuit', 'bikini'], 'costume da bagno'],
 	[['bodysuit', 'leotard', 'jumpsuit', 'overall', 'overalls'], 'tuta'],
 	[['uniform'], 'divisa'],
-	[['shoe', 'shoes', 'sneaker', 'sneakers', 'loafer', 'loafers', 'pumps', 'heels', 'scarpa', 'scarpe', 'scarpette', 'tacchi', 'mocassini', 'decolte'], 'scarpe'],
+	[['heels', 'highheels', 'pumps', 'tacchi', 'decolte'], 'tacchi'],
+	[['shoe', 'shoes', 'sneaker', 'sneakers', 'loafer', 'loafers', 'scarpa', 'scarpe', 'scarpette', 'mocassini'], 'scarpe'],
 	[['boot', 'boots', 'stivale', 'stivali', 'stivaletti'], 'stivali'],
 	[['sandal', 'sandals', 'sandalo', 'sandali', 'ciabatte'], 'sandali'],
 	[['sock', 'socks', 'kneehigh', 'calza', 'calze', 'calzini', 'calzettoni', 'parigine'], 'calze'],
@@ -234,7 +235,17 @@ const IT_NAMES: [string[], string][] = [
 	[['earring', 'earrings', 'piercing', 'orecchino', 'orecchini'], 'orecchini'],
 	[['necklace', 'pendant', 'chain', 'collana', 'collane', 'collanina', 'ciondolo', 'catenina', 'catena'], 'collana'],
 	[['choker', 'collar', 'collarino', 'girocollo'], 'collarino'],
-	[['bracelet', 'bracelets', 'cuff', 'cuffs', 'armband', 'bracciale', 'bracciali', 'braccialetto', 'braccialetti', 'polsino', 'polsini'], 'bracciale'],
+	[['bracelet', 'bracelets', 'bangle', 'bangles', 'cuff', 'cuffs', 'armband', 'bracciale', 'bracciali', 'braccialetto', 'braccialetti', 'polsino', 'polsini'], 'bracciale'],
+	[['pouch', 'pouches', 'borsello', 'marsupio'], 'borsello'],
+	[['bracer', 'bracers', 'gauntlet', 'gauntlets', 'forearm', 'armguard', 'armguards', 'parabraccio'], 'parabraccio'],
+	[['bloomers', 'bloomer', 'culotte'], 'culotte'],
+	[['sleeve', 'sleeves', 'manica', 'maniche'], 'maniche'],
+	[['strap', 'straps', 'cinturino'], 'cinturino'],
+	[['tassel', 'tassels', 'nappa', 'nappe'], 'nappa'],
+	[['gaiters', 'gaiter', 'gambali', 'gambale', 'parastinchi'], 'gambali'],
+	[['circlet', 'headpiece', 'diadema', 'diademi'], 'diadema'],
+	[['gem', 'gems', 'jewel', 'jewels', 'gemma', 'gemme'], 'gemma'],
+	[['ornament', 'ornaments', 'ornamento', 'ornamenti', 'pendente', 'pendenti'], 'ornamento'],
 	[['ring', 'rings', 'anello', 'anelli'], 'anello'],
 	[['belt', 'belts', 'cintura', 'cinture', 'cinta'], 'cintura'],
 	[['ribbon', 'ribbons', 'bow', 'bows', 'fiocco', 'fiocchi', 'fiocchetto', 'nastro', 'nastri', 'nastrino'], 'fiocco'],
@@ -248,10 +259,25 @@ const IT_NAMES: [string[], string][] = [
 	[['mask'], 'maschera']
 ];
 
+// Where a small part sits, to tell "Arm_Acc" from "Ankle_Acc".
+const PLACES: [string[], string][] = [
+	[['ankle', 'ankles', 'caviglia'], 'caviglia'], [['arm', 'arms', 'upperarm', 'braccio'], 'braccio'], [['wrist', 'wrists', 'polso'], 'polso'],
+	[['leg', 'legs', 'gamba'], 'gamba'], [['thigh', 'thighs', 'coscia'], 'coscia'], [['neck', 'collo'], 'collo'], [['waist', 'hip', 'hips', 'vita'], 'vita'],
+	[['skirt', 'gonna'], 'gonna'], [['head', 'testa'], 'testa'], [['hair', 'capelli'], 'capelli'], [['chest', 'breast', 'petto'], 'petto'],
+	[['back', 'schiena'], 'schiena'], [['ear', 'ears', 'orecchio'], 'orecchio'], [['hand', 'hands', 'mano'], 'mano'], [['foot', 'feet', 'piede'], 'piede']
+];
+
 /** A short Italian name for an authored garment name, or '' when nothing is recognizable. */
 export function italianGarmentName(raw: string): string {
 	const words = tokens(raw);
-	for (const [list, name] of IT_NAMES) if (hasWord(words, list)) return name;
+	const marker = hasWord(words, ['acc', 'acce', 'accessory', 'accessories', 'accessorio', 'accessori', 'ornament', 'ornaments', 'decoration', 'charm']);
+	const named = IT_NAMES.find(([list]) => hasWord(words, list))?.[1];
+	if (named === 'cinturino' || marker) {
+		const place = PLACES.find(([list]) => hasWord(words, list))?.[1];
+		const base = named === 'cinturino' ? named : 'accessorio';
+		return place ? base + ' ' + (place === 'gonna' || place === 'testa' || place === 'vita' || place === 'mano' ? 'della ' : place === 'capelli' ? 'per ' : place === 'braccio' || place === 'collo' || place === 'polso' || place === 'petto' || place === 'piede' ? 'al ' : 'alla ') + place : base;
+	}
+	if (named) return named;
 	for (const layer of Object.keys(LAYER_WORDS) as GarmentLayer[]) {
 		const hit = words.find((w) => LAYER_WORDS[layer].includes(w));
 		if (hit && /[àèéìòùa-z]/.test(hit) && !/^(?:tops?|bottoms?|upper|lower|outer|acc|acce)$/.test(hit)) return hit;

@@ -149,7 +149,7 @@ function createWardrobeStore() {
 			id: i.id, label: i.classification.label, category: i.classification.category, layer: i.classification.layer,
 			protective: protectiveLayer(i.classification), contains: i.classification.contains, visible: i.visible,
 			initial: i.initial, wearable: i.wearable, confidence: i.classification.confidence, source: i.classification.source,
-			names: [i.nodeName, i.materialName, ...i.meshNames].filter(Boolean), colors: i.colors
+			names: [i.nodeName, i.materialName, ...i.meshNames].filter(Boolean), node: i.nodeName, colors: i.colors
 		}));
 	}
 
@@ -210,13 +210,16 @@ function createWardrobeStore() {
 	/** Elements whose identity is worth a look: everything that is not plainly body or hair. */
 	function pendingVision(): WardrobeItem[] {
 		const examined = new Set(record.examined);
-		// The torso body is included: clothes painted on its texture are not
-		// separable, and the companion should know they are there.
-		const torso = (i: WardrobeItem) => (i.regions.chest ?? 0) > 0.05 && (i.regions.hips ?? 0) > 0.05 && i.triangles > 1500;
+		// A whole body is only sent alone when it is a VRoid body (…_SKIN
+		// material): VRoid paints clothes on the skin and has no explicit
+		// anatomy. Other models often have a nude base body under separate
+		// garments, which is never rendered bare for analysis.
+		const wholeBody = (i: WardrobeItem) => (i.regions.chest ?? 0) > 0.05 && (i.regions.hips ?? 0) > 0.05 && i.triangles > 1500;
+		const vroidBody = (i: WardrobeItem) => wholeBody(i) && /_SKIN$/i.test(i.materialName);
 		// Hair materials are included because authors often put clips,
 		// ribbons and ears in them.
 		return items.filter((i) => !examined.has(i.key) && i.classification.source !== 'user' && i.triangles > 0 &&
-			!(i.auto.category === 'anatomy' && i.auto.confidence === 'high' && !torso(i)));
+			(i.auto.category !== 'anatomy' || vroidBody(i) || (i.auto.confidence !== 'high' && !wholeBody(i))));
 	}
 
 	function saveVision(results: { id: string; stored: StoredClassification | null; type: string }[], examinedIds: string[]) {
@@ -280,7 +283,10 @@ function createWardrobeStore() {
 	}
 	async function captureSheetFor(ids: string[]): Promise<Blob | null> {
 		if (!vrm || !captureSheet) return null;
-		const context = elements.filter((e) => { const c = classificationOf(e); return (c.category === 'anatomy' || c.category === 'hair'); }).flatMap((e) => e.meshes);
+		// Context is the avatar as currently dressed, never the bare base body:
+		// many models have a detailed nude body under separate clothes.
+		const root = vrm.scene;
+		const context = elements.filter((e) => elementState(e, root) !== 'hidden').flatMap((e) => e.meshes);
 		const cells = ids.map((id) => elementById(id)).filter((e): e is WardrobeElement => !!e).map((e) => ({ meshes: e.meshes, context }));
 		return captureSheet(cells);
 	}

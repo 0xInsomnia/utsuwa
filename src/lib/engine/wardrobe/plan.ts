@@ -21,6 +21,8 @@ export interface PlanElement {
 	source: Classification['source'];
 	/** Authored node, mesh and material names. */
 	names: string[];
+	/** Authored node the part belongs to (parts of one garment share it). */
+	node?: string;
 	colors?: string;
 }
 
@@ -74,8 +76,11 @@ function canonical(words: string[]): Set<string> {
 	return out;
 }
 
-function elementWords(e: PlanElement): Set<string> {
-	return canonical([...tokens(e.label), ...e.contains.flatMap(tokens), ...e.names.flatMap(tokens), ...e.contains, e.label]);
+function labelWords(e: PlanElement): Set<string> {
+	return canonical([...tokens(e.label), ...e.contains.flatMap(tokens), ...e.contains, e.label]);
+}
+function nameWords(e: PlanElement): Set<string> {
+	return canonical(e.names.flatMap(tokens));
 }
 
 export interface Match { element: PlanElement; score: number; how: 'exact' | 'garment' | 'layer' | 'name' }
@@ -94,13 +99,17 @@ export function matchPhrase(phrase: string, elements: readonly PlanElement[]): M
 	const garmentLayers = garmentWordsIn(phrase).map((g) => g.layer);
 	const colorWords = qWords.filter((w) => /^(?:ner[oaie]|bianc[oaie]|bianch[ie]|ross[oaie]|blu|azzurr[oaie]|viola|rosa|verd[ei]|gialli?|gialla|grigi[oae]?|marron[ei]?|black|white|red|blue|purple|pink|green|yellow|grey|gray|brown)$/.test(w));
 	const out: Match[] = [];
+	const garment = (w: string) => !!(layerOfLabel(w) || italianGarmentName(w));
 	for (const e of elements) {
-		const words = elementWords(e);
 		const rawNames = e.names.map(norm);
+		// A label learned from the image or given by the user is more specific
+		// than the authored node name it shares with other parts ("Skirt").
+		const learned = e.source === 'vision' || e.source === 'user';
 		let score = 0;
 		let how: Match['how'] = 'layer';
 		if (norm(e.label) === q || rawNames.includes(q) || e.id.toLowerCase() === q) { score = 100; how = 'exact'; }
-		else if ([...qCanon].some((w) => words.has(w) && (layerOfLabel(w) || italianGarmentName(w)))) { score = 60; how = 'garment'; }
+		else if ([...qCanon].some((w) => labelWords(e).has(w) && garment(w))) { score = 60; how = 'garment'; }
+		else if ([...qCanon].some((w) => nameWords(e).has(w) && garment(w))) { score = learned ? 20 : 45; how = 'name'; }
 		else if (rawNames.some((n) => n && (' ' + n + ' ').includes(' ' + q + ' '))) { score = 50; how = 'name'; }
 		else if (garmentLayers.some((l) => CLOTHING_LAYERS.has(l) && elementLayers(e).has(l))) {
 			// Same kind of garment under another name ("maglia" for a part known
@@ -177,6 +186,28 @@ export function enforcePolicy(actions: readonly WardrobeAction[], elements: read
 		if (named(e, 'wear') || e.initial) return { action, allowed: true, element: e, reason: named(e, 'wear') ? 'richiesta esplicita' : 'capo originale del modello' };
 		return { action, allowed: false, element: e, reason: `"${e.label}" non fa parte dell'outfit originale: serve una richiesta esplicita` };
 	});
+}
+
+/**
+ * Accessories authored in the same node as a garment (charms hanging from a
+ * skirt) follow it, so nothing floats in the air. Only accessories move this
+ * way, never other garments sharing the node.
+ */
+export function withAttachedAccessories(decisions: PolicyDecision[], elements: readonly PlanElement[]): PolicyDecision[] {
+	const out = [...decisions];
+	const planned = new Set(decisions.map((d) => d.action.id));
+	for (const d of decisions) {
+		const e = d.element;
+		if (!d.allowed || !e || e.category !== 'clothing' || !e.node) continue;
+		for (const x of elements) {
+			if (planned.has(x.id) || x.node !== e.node || x.category !== 'accessory' || !x.wearable) continue;
+			const needed = d.action.visible ? x.visible !== 'visible' && x.initial : x.visible !== 'hidden';
+			if (!needed) continue;
+			planned.add(x.id);
+			out.push({ action: { id: x.id, visible: d.action.visible }, allowed: true, element: x, reason: `fa parte di "${e.label}"` });
+		}
+	}
+	return out;
 }
 
 /** Deterministic plan for explicit requests. Returns null when a phrase is not understood. */

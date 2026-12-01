@@ -8,7 +8,7 @@ import { streamChat } from '$lib/services/llm/transport';
 import type { ActiveLLM } from '$lib/services/llm/active-llm';
 import {
 	PLANNER_SYSTEM, comfortIntent, enforcePolicy, explicitPlan, isWardrobeRelevant, localComfortPlan,
-	isQuestionOnly, parsePlannerReply, plannerUserText, technicalMeshCommand, type PolicyDecision, type WardrobeAction
+	isQuestionOnly, withAttachedAccessories, parsePlannerReply, plannerUserText, technicalMeshCommand, type PolicyDecision, type WardrobeAction
 } from '$lib/engine/wardrobe/plan';
 import { identifyWardrobe, identificationRunning, resolveWardrobeVision } from './identify';
 
@@ -91,7 +91,7 @@ export async function prepareWardrobeTurn(o: WardrobeTurnOptions): Promise<Wardr
 		}
 	} else actions = explicit?.actions.length ? explicit.actions : localComfortPlan(intent, elements);
 
-	const decisions = enforcePolicy(actions, elements, o.text);
+	const decisions = withAttachedAccessories(enforcePolicy(actions, elements, o.text), elements);
 	for (const d of decisions) wardrobeStore.addLog('policy', `${d.allowed ? 'consentito' : 'rifiutato'} ${d.action.visible ? 'mostra' : 'nascondi'} ${d.action.id}${d.element ? ' "' + d.element.label + '"' : ''}: ${d.reason}`);
 	const allowed = decisions.filter((d) => d.allowed);
 	const rejected = decisions.filter((d) => !d.allowed);
