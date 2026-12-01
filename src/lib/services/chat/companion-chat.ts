@@ -35,7 +35,7 @@ import { extractReminderTags, tryExtractReminderFromUserMessage } from '$lib/uti
 import { reminderStore } from '$lib/stores/reminders.svelte';
 import { getWorkingMemory, ensureSession, recordTurn } from '$lib/engine/memory-session';
 import { buildAdvancedParams, buildMessages, describeImagesRequest, type ChatLoopMessage } from '$lib/services/chat/turn-context';
-import { TurnStream } from '$lib/services/chat/turn-stream';
+import { TurnStream, liveDialogue } from '$lib/services/chat/turn-stream';
 import { pseudoCallFromTool } from '$lib/services/tts/speech-compiler';
 import { buildSpeechTools, shouldUseSpeechTools } from '$lib/services/tts/tool-definitions';
 import { env as publicEnv } from '$env/dynamic/public';
@@ -146,7 +146,21 @@ export function beginConversationReset(): boolean {
 	clearingConversation = true; return true;
 }
 export function endConversationReset() { clearingConversation = false; }
-export async function drainWardrobeMemory() { await wardrobeMemoryQueue; }
+export async function drainWardrobeMemory() { await wardrobeMemoryQueue; await drainPostTurn(); }
+
+// Mood, memory extraction and saving run after the reply is already shown
+// and spoken, so they never delay it. The next turn waits for them (bounded)
+// so the exchange is recorded in order before the next prompt is built.
+let postTurn: Promise<void> = Promise.resolve();
+const POST_TURN_WAIT_MS = 30_000;
+export function drainPostTurn(): Promise<void> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const cap = new Promise<void>((resolve) => { timer = setTimeout(resolve, POST_TURN_WAIT_MS); });
+	return Promise.race([postTurn, cap]).finally(() => clearTimeout(timer));
+}
+function runAfterReply(work: () => Promise<void>) {
+	postTurn = work().catch((error) => console.debug('[Chat] Post-reply processing failed:', error));
+}
 function persistWardrobeReply(user: string, reply: string) {
 	wardrobeMemoryQueue = wardrobeMemoryQueue.then(async () => {
 		await recordTurn({ role: 'user', content: user });
@@ -241,6 +255,8 @@ export async function sendCompanionMessage(
 	}
 
 	try {
+		// The previous reply's memory work finishes first, so this prompt sees it.
+		await untilAborted(drainPostTurn());
 		const consciousnessSettings = modulesStore.getModuleSettings('consciousness');
 		const llm = resolveActiveLLM();
 		const contextSize = consciousnessSettings.contextSize || undefined;
@@ -388,8 +404,22 @@ export async function sendCompanionMessage(
 			speechState?.enabled && displayTtsProvider === 'omnivoice'
 				? await ttsStore.beginStreaming(ttsOptions)
 				: false;
+		// The reply shows up in the chat and the speech bubble while it streams,
+		// cleaned of reasoning, the state block and half-typed markup.
+		const companionName = characterStore.state.name;
+		let replyVisible = false;
 		const stream = new TurnStream(displayTtsProvider === 'omnivoice', {
-			show: (text) => chatStore.updateLastMessage(text),
+			show: (text) => {
+				if (signal.aborted) return;
+				const visible = liveDialogue(text, companionName);
+				chatStore.updateLastMessage(visible);
+				if (!visible.trim()) return;
+				hooks.setLatestResponse(visible);
+				if (!replyVisible) {
+					replyVisible = true;
+					hooks.setTyping(false);
+				}
+			},
 			speak: streamingTTS ? (chunk) => ttsStore.feedStreaming(chunk) : undefined
 		});
 
@@ -548,22 +578,12 @@ export async function sendCompanionMessage(
 				: fullContent;
 		finishedReply = cleanedCompanionResponse;
 
-		const turn = await untilAborted(processCompanionTurn({
-			userMessage: content,
-			companionResponse: cleanedCompanionResponse,
-			llm: { ...llm, hasImages: images.length > 0 },
-			systemEvent,
-			debug: import.meta.env.DEV
-		}));
-
-		if (directReminder) await scheduleReminderFallback(directReminder, fullContent);
-
-		hooks.onNewMemory?.(turn.newMemory);
-		if (turn.triggeredEvent) hooks.setActiveEvent(turn.triggeredEvent);
-
-		// turn.dialogue is already clean for OmniVoice because companionResponse
-		// was stripped of speak()/gesture() syntax before processCompanionTurn.
-		let displayDialogue = turn.dialogue;
+		// Show and speak the reply now. It is cut exactly as processCompanionTurn
+		// cuts it (reminder tags, then the parser), which then runs in the
+		// background: a forced-JSON extraction call and memory writes can take
+		// seconds and must not hold the bubble, the voice or the input.
+		const dialogue = parseResponse(extractReminderTags(cleanedCompanionResponse).cleanedText, companionName).dialogue;
+		let displayDialogue = dialogue;
 		// Last safety net: a reply that claims a change nothing executed gets a
 		// visible correction instead of silently misleading the user.
 		if (wardrobe?.relevant && !wardrobe.outcomes.some((o) => o.ok) && claimsChange(displayDialogue)) {
@@ -574,7 +594,7 @@ export async function sendCompanionMessage(
 		chatStore.updateLastMessage(displayDialogue);
 		hooks.setLatestResponse(displayDialogue);
 
-		if (turn.dialogue) {
+		if (dialogue) {
 			// During OmniVoice streaming the avatar is driven by ttsStore.isSpeaking
 			// and the real audio analyser, so a text-length estimate would desync.
 			// Only fall back to the estimated talking timer for non-streaming paths.
@@ -583,11 +603,24 @@ export async function sendCompanionMessage(
 			}
 
 			if (speechState?.enabled && !streamingTTS) {
-				ttsStore.speak(turn.dialogue, ttsOptions);
+				ttsStore.speak(dialogue, ttsOptions);
 			}
 		}
 
-		await keepShownImages(images, turn.newMemory);
+		const hasImages = images.length > 0;
+		runAfterReply(async () => {
+			const turn = await processCompanionTurn({
+				userMessage: content,
+				companionResponse: cleanedCompanionResponse,
+				llm: { ...llm, hasImages },
+				systemEvent,
+				debug: import.meta.env.DEV
+			});
+			if (directReminder) await scheduleReminderFallback(directReminder, fullContent);
+			hooks.onNewMemory?.(turn.newMemory);
+			if (turn.triggeredEvent) hooks.setActiveEvent(turn.triggeredEvent);
+			await keepShownImages(images, turn.newMemory);
+		});
 	} catch (err) {
 		if (streamingTTS) ttsStore.cancelStreaming();
 		if (signal.aborted) {

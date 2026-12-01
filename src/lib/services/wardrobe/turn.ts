@@ -51,7 +51,9 @@ export async function prepareWardrobeTurn(o: WardrobeTurnOptions): Promise<Wardr
 	}
 
 	let elements = wardrobeStore.planElements();
-	if (!isWardrobeRelevant(o.text, elements)) return empty;
+	// The last exchange lets a follow-up like "sì, toglila" count.
+	const previous = o.history.slice(-2).map((m) => m.content).join('\n');
+	if (!isWardrobeRelevant(o.text, elements, previous)) return empty;
 
 	// Learn unidentified parts first (saved per VRM, so this happens once).
 	if (wardrobeStore.pendingVision().length && !('error' in resolveWardrobeVision()) && wardrobeStore.visionFailures < 3) {

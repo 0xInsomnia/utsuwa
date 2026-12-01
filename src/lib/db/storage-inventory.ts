@@ -20,6 +20,8 @@ export const STORAGE_INVENTORY = {
 		imagePrivacyAck: 'utsuwa-image-privacy-ack',
 		imageSearchTool: 'utsuwa-image-search-tool-v1',
 		wardrobeVision: 'utsuwa-wardrobe-vision',
+		// Android: WebView or native client for provider requests (provider-fetch.ts).
+		providerConnection: 'utsuwa-provider-connection',
 		legacyPersonaCards: 'utsuwa-persona-cards',
 		legacyPersonaActiveId: 'utsuwa-persona-active-id',
 		// Read before hydration by src/app.html, which can't import this

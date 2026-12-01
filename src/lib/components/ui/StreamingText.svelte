@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { untrack } from 'svelte';
 
 	interface Props {
 		text: string;
@@ -30,24 +31,59 @@
 	const instant = $derived(speedMs <= 0 || reducedMotion);
 	const revealing = $derived(!instant && shown < wordCount);
 
+	// Kept across text updates (not reactive): the words of the last text, how
+	// many there are, and the one reveal timer.
+	let previousWords: string[] = [];
+	let total = 0;
+	let timer: ReturnType<typeof setInterval> | null = null;
+	let lastTick = 0;
+
+	function stop() {
+		if (timer) clearInterval(timer);
+		timer = null;
+	}
+
+	function tick() {
+		// Time-based: a busy main thread that delays the timer still reveals the
+		// words that were due, and a long backlog catches up instead of trailing.
+		const now = performance.now();
+		const due = Math.max(1, Math.round((now - lastTick) / speedMs));
+		lastTick = now;
+		const backlog = total - shown;
+		shown = Math.min(total, shown + due + Math.floor(backlog / 12));
+		if (shown >= total) {
+			stop();
+			onComplete?.();
+		}
+	}
+
 	$effect(() => {
-		// Re-run (and reset) whenever the message changes
-		const _text = text;
+		const words = segments.filter((s) => s.index >= 0).map((s) => s.text);
+		total = words.length;
 		if (instant) {
-			shown = wordCount;
+			stop();
+			shown = words.length;
+			previousWords = words;
 			onComplete?.();
 			return;
 		}
-		shown = 0;
-		const timer = setInterval(() => {
-			shown += 1;
-			if (shown >= wordCount) {
-				clearInterval(timer);
-				onComplete?.();
-			}
-		}, speedMs);
-		return () => clearInterval(timer);
+		// While a reply streams in, the text only grows: keep the words already
+		// on screen and continue from there instead of starting over. A word
+		// still being streamed ("Og" -> "Oggi") stays shown; a different text
+		// starts from its first changed word. The timer is not restarted on
+		// each update, or a stream faster than the cadence would never reveal.
+		let common = 0;
+		while (common < previousWords.length && common < words.length && previousWords[common] === words[common]) common++;
+		if (common === previousWords.length - 1 && words[common]?.startsWith(previousWords[common])) common++;
+		previousWords = words;
+		shown = Math.min(untrack(() => shown), common);
+		if (shown < total && !timer) {
+			lastTick = performance.now();
+			timer = setInterval(tick, speedMs);
+		}
 	});
+
+	$effect(() => stop);
 </script>
 
 <span class="streaming-text">

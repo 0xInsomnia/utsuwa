@@ -103,7 +103,8 @@ test('explicit plan and comfort fallback work without any LLM', () => {
 	assert.deepEqual(localComfortPlan('lighter', [jacket, shoes]), [{ id: 'E2', visible: false }]);
 	assert.deepEqual(localComfortPlan('restore', [{ ...jacket, visible: 'hidden' }]), [{ id: 'E2', visible: true }]);
 	assert.equal(isWardrobeRelevant('Parliamo di trading', [jacket]), false);
-	assert.equal(isWardrobeRelevant('che caldo oggi', [jacket]), true);
+	assert.equal(isWardrobeRelevant('che caldo oggi', [jacket]), false);
+	assert.equal(isWardrobeRelevant('che caldo oggi, togliti la giacca', [jacket]), true);
 	assert.deepEqual(technicalMeshCommand('nascondi mesh Bodybaked_4'), { name: 'Bodybaked_4', visible: false });
 	assert.equal(claimsChange('Ecco fatto, mi sono tolta la giacca!'), true);
 	assert.equal(claimsChange('Ciao, come stai?'), false);
@@ -268,4 +269,27 @@ test('accessories of the same node follow their garment, other garments do not',
 	assert.deepEqual(out.filter((d) => d.allowed).map((d) => d.action.id), ['E21', 'E19']);
 	const refused = withAttachedAccessories(enforcePolicy([{ id: 'E21', visible: false }], all, 'hai caldo?'), all);
 	assert.deepEqual(refused.filter((d) => d.allowed), []);
+});
+
+test('everyday sentences do not start a wardrobe turn; clear clothing requests do', () => {
+	const jacket = el('E2', 'giacca', { layer: 'outer' });
+	const dress = el('E3', 'abito', { layer: 'full' });
+	const all = [jacket, dress];
+	const everyday = [
+		'Ciao, come stai oggi?', 'Oggi fa caldo, sono stanco', 'Abito a Milano da due anni', 'Devo mettere in ordine la casa',
+		'Che freddo stamattina', 'Mettiti comoda e raccontami qualcosa', 'Rilassati un attimo', 'Sono al top oggi',
+		'Leva quella musica', 'Toglimi un dubbio', 'Levati dai piedi', 'Togliti il pensiero', 'Ho cambiato lavoro',
+		'I tempi sono cambiati', 'Ho vinto la borsa di studio', 'Guardo l orologio e sono già le dieci', 'Hai un bel look',
+		'Metto le mani avanti', 'Ti va di cambiare argomento?', 'È una fascia oraria comoda'
+	];
+	for (const s of everyday) assert.equal(isWardrobeRelevant(s, all), false, s);
+	const requests = [
+		'Togliti la giacca', 'Potresti toglierti le scarpe?', 'Spogliati', 'Rivestiti', 'Cambiati, per favore', 'Fa caldo, togliti qualcosa',
+		'Mettiti qualcosa di elegante', 'Toglitela', 'Rimettiti il cappello', 'Che bel vestito', 'Come sei vestita oggi?', 'Copriti, fa freddo',
+		'Togli l abito', 'Mi piace il tuo abito', 'Cambia outfit', 'Indossa la gonna', 'Take off your jacket', 'Mettiti il top', 'nascondi mesh Body'
+	];
+	for (const s of requests) assert.equal(isWardrobeRelevant(s, all), true, s);
+	// A short follow-up counts only after a clothing exchange.
+	assert.equal(isWardrobeRelevant('sì, toglila', all, 'Vuoi che mi tolga la giacca?'), true);
+	assert.equal(isWardrobeRelevant('sì, toglila', all, 'Metto un po di musica?'), false);
 });

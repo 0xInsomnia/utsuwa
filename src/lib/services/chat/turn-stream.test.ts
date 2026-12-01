@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TurnStream } from './turn-stream.ts';
+import { TurnStream, liveDialogue } from './turn-stream.ts';
 
 const fence = '\n```json\n{"new_memory":"x"}\n```\nrepeat';
 
@@ -70,4 +70,23 @@ test('without a streaming session nothing is spoken', () => {
 	stream.toolCall('speak({"text":"Hi.","lang":"en"})');
 	assert.deepEqual(spoken, []);
 	assert.equal(shown.at(-1), 'Hello.Hi.');
+});
+
+test('the live dialogue hides reasoning, the state block and markup still arriving', () => {
+	assert.equal(liveDialogue('<think>plan the reply'), '');
+	assert.equal(liveDialogue('<think>plan</think>Ciao! Oggi'), 'Ciao! Oggi');
+	assert.equal(liveDialogue('Ciao! Sto bene.\n``'), 'Ciao! Sto bene.');
+	assert.equal(liveDialogue('Ciao! Sto bene.\n```json\n{"mood_change":'), 'Ciao! Sto bene.');
+	assert.equal(liveDialogue('Va bene [reminder:in 10 min'), 'Va bene');
+	assert.equal(liveDialogue('Va bene [reminder:in 10 minutes]bevi acqua[/rem'), 'Va bene');
+	assert.equal(liveDialogue('Va bene [reminder:in 10 minutes]bevi acqua[/reminder] a dopo'), 'Va bene  a dopo'.replace('  ', ' '));
+	// The text only grows while it streams, so the bubble can continue it.
+	const full = 'Ciao! Oggi sto proprio bene, grazie.\n```json\n{"mood_change":{"emotion":"happy"}}\n```';
+	let previous = '';
+	for (let i = 1; i <= full.length; i++) {
+		const shown = liveDialogue(full.slice(0, i));
+		assert.ok(shown.startsWith(previous.slice(0, Math.max(0, previous.lastIndexOf(' ')))), JSON.stringify([previous, shown]));
+		previous = shown;
+	}
+	assert.equal(previous, 'Ciao! Oggi sto proprio bene, grazie.');
 });

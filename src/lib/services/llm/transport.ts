@@ -75,7 +75,11 @@ export interface JsonRequest extends LLMTarget {
 	user: string;
 	maxTokens: number;
 	signal?: AbortSignal;
+	/** Give up after this long (default 20 s): a JSON side call must never hang a turn. */
+	timeoutMs?: number;
 }
+
+const JSON_TIMEOUT_MS = 20_000;
 
 type OnToolCall = (name: string, args: Record<string, unknown>, id?: string) => void;
 
@@ -207,15 +211,27 @@ async function streamOnce(
  * is read to the end.
  */
 export async function completeJson(request: JsonRequest): Promise<string | null> {
-	const { system, user, maxTokens, signal, ...llm } = request;
+	const { system, user, maxTokens, signal: callerSignal, timeoutMs = JSON_TIMEOUT_MS, ...llm } = request;
+	// Bounded: the caller's signal or the timeout, whichever comes first.
+	const controller = new AbortController();
+	const abort = () => controller.abort(callerSignal?.reason);
+	if (callerSignal?.aborted) return null;
+	callerSignal?.addEventListener('abort', abort, { once: true });
+	const timer = setTimeout(() => controller.abort(new Error('JSON request timed out')), timeoutMs);
+	const signal = controller.signal;
 	try {
-		if (chooseTransport(request, isTauri()) === 'direct') return await requestJsonDirect(request);
+		if (chooseTransport(request, isTauri()) === 'direct') return await requestJsonDirect({ ...request, signal });
+		// These side calls are short structured answers: skip reasoning where the
+		// provider allows it, so they neither time out nor lose the JSON to thinking.
 		return await streamChat(
-			{ ...llm, messages: [{ role: 'user', content: user }], systemPrompt: system, maxTokens, signal },
+			{ ...llm, messages: [{ role: 'user', content: user }], systemPrompt: system, maxTokens, signal, disableThinking: true },
 			() => {}
 		);
 	} catch {
 		return null;
+	} finally {
+		clearTimeout(timer);
+		callerSignal?.removeEventListener('abort', abort);
 	}
 }
 
@@ -436,7 +452,7 @@ async function requestJsonDirect(request: JsonRequest): Promise<string | null> {
 						{ role: 'user', content: user }
 					],
 					response_format: { type: 'json_object' },
-					...(isVeniceApi(base) && { venice_parameters: { include_venice_system_prompt: false } }),
+					...(isVeniceApi(base) && { venice_parameters: { include_venice_system_prompt: false, disable_thinking: true } }),
 					stream: false,
 					max_tokens: maxTokens
 				});

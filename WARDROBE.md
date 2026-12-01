@@ -45,10 +45,17 @@ re-imports and model switches, and are removed with the imported model.
 `prepareWardrobeTurn` runs before the companion answers:
 
 1. Not about clothing → only a one-line summary of what is worn goes into the prompt.
+   A wardrobe turn costs an extra LLM call before the reply, so only clear
+   clothing requests count: clothing words, reflexive requests ("togliti",
+   "cambiati", "toglitela"), garment names. Everyday words do not ("fa caldo",
+   "abito a Milano", "devo mettere in ordine", "rilassati", "levati dai piedi");
+   words that are also everyday words ("abito", "top", "borsa", "orologio")
+   need a clothing verb or a possessive. "Sì, toglila" counts only right after
+   a clothing exchange.
 2. Unidentified parts → visual identification (saved, so it happens once).
 3. Plan: explicit requests (`togliti la giacca e le scarpe`, polite forms,
-   negation aware) are resolved locally; anything else ("hai caldo?",
-   "cambiati") goes to a **plain JSON planner**, an ordinary completion that any
+   negation aware) are resolved locally; anything else ("fa caldo, togliti
+   qualcosa", "cambiati") goes to a **plain JSON planner**, an ordinary completion that any
    model can answer. No provider function calling is used anywhere.
 4. Policy, enforced in code whatever the model says: hair, anatomy, mixed and
    unknown parts are never changed; a garment covering the body (top, bottom,

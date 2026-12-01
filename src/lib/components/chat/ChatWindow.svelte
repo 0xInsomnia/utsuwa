@@ -64,6 +64,15 @@
 
 	const revealCadenceMs = $derived(REVEAL_SPEED_MS[displayStore.textRevealSpeed]);
 
+	// A reply that streamed in is revealed as it arrives. Replaying the
+	// word-by-word animation (it restarts on every re-render) would hide text
+	// already read, so only replies that land in one piece animate.
+	let streamedId = $state<string | null>(null);
+	$effect(() => {
+		if (!chatStore.isLoading || isTyping || !lastAssistantId) return;
+		if (chatStore.messages.find((m) => m.id === lastAssistantId)?.content) streamedId = lastAssistantId;
+	});
+
 	function handleClearHistory() {
 		if (!browser) return;
 		if (confirm('Delete all messages in this chat?')) {
@@ -100,9 +109,8 @@
 		{:else}
 			{#each visibleMessages as msg (msg.id)}
 				{@const isLastAssistant = msg.id === lastAssistantId}
-				<!-- While she's typing, the shimmer bubble below stands in for the
-				     streaming message; rendering partial content would restart the
-				     reveal animation on every delta -->
+				<!-- While she's thinking, the shimmer bubble below stands in for the
+				     message; once text arrives it streams in place -->
 				{#if !(isLastAssistant && isTyping)}
 					<div
 						class="message"
@@ -110,7 +118,7 @@
 						class:assistant={msg.role === 'assistant'}
 					>
 						<div class="bubble">
-							{#if isLastAssistant && revealCadenceMs > 0 && msg.content}
+							{#if isLastAssistant && revealCadenceMs > 0 && msg.content && msg.id !== streamedId}
 								<p style="--reveal-cadence: {revealCadenceMs}ms">
 									{@html wrapWordsInHtml(renderMarkdown(msg.content)).html}
 								</p>

@@ -114,9 +114,18 @@ test('VRoid clothes inside the Body mesh are identified, changed and verified wi
 	expect(reply).toContain('sneakers nere');
 	await snap(page, 'wardrobe-after-shoes.png');
 
-	// A jacket is an outer layer: "hai caldo?" may remove it through the planner.
+	// Small talk about the weather is not a wardrobe request: no planner call,
+	// so the reply is not delayed, and nothing changes.
 	mock.planner = (user) => JSON.stringify({ azioni: [{ id: /^(E\d+) \| "giacca da baseball"/m.exec(user)![1], visibile: false }] });
-	await say(page, 'Che caldo, hai caldo anche tu?');
+	const plannerCalls = () => mock.requests.filter((r) => r.kind === 'planner').length;
+	const beforeSmallTalk = plannerCalls();
+	await say(page, 'Che caldo oggi, eh?');
+	expect(plannerCalls()).toBe(beforeSmallTalk);
+	expect((await wardrobe(page)).drawn[JACKET]).toBe(true);
+
+	// A jacket is an outer layer: a comfort request may remove it through the planner.
+	await say(page, 'Che caldo, togliti qualcosa');
+	expect(plannerCalls()).toBe(beforeSmallTalk + 1);
 	expect((await wardrobe(page)).drawn[JACKET]).toBe(false);
 
 	// The top is painted on the body texture: it is reported, never removed.

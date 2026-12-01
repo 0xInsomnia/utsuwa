@@ -74,8 +74,10 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="speech-bubble" onclick={handleClick}>
-			<!-- Keyed so consecutive replies fade in instead of hard-swapping text -->
-			{#key isTyping ? '::typing' : message}
+			<!-- Keyed so each reply fades in after the thinking state. Not keyed on
+			     the text: a reply streams in, and recreating the content on every
+			     delta would restart the reveal from the first word each time. -->
+			{#key isTyping ? '::typing' : '::reply'}
 				<div class="speech-bubble-content" in:fadeFast={{ duration: 180 }}>
 					{#if isTyping}
 						<div class="thinking-row">

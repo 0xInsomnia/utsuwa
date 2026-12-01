@@ -1,4 +1,5 @@
-import { STATE_FENCE_OPEN } from '../../ai/response-parser.ts';
+import { STATE_FENCE_OPEN, parseResponse } from '../../ai/response-parser.ts';
+import { extractReminderTags } from '../../utils/reminders.ts';
 import {
 	cutAtStateFence,
 	hasIncompleteTrailingMarkup,
@@ -7,6 +8,24 @@ import {
 } from '../tts/chat-text.ts';
 import { stripFromStateFence } from '../mcp/loop.ts';
 import { withNativeContent } from './turn-context.ts';
+
+/**
+ * What the chat and the speech bubble show while a reply is still streaming:
+ * the dialogue as the final parser will cut it, without reasoning, the JSON
+ * state block, reminder tags or a fence/tag that is still being typed.
+ */
+export function liveDialogue(raw: string, companionName?: string): string {
+	let text = cutAtStateFence(stripThinkingBlocks(raw)).visible;
+	// A fence or a [reminder:...] tag still arriving would flash raw markup.
+	text = text.replace(/`{1,3}[a-z]*\s*$/i, '').replace(/\[[^\]\n]*$/, '');
+	const open = text.search(/\[reminder:/i);
+	if (open >= 0 && !/\[\/reminder\]/i.test(text.slice(open))) text = text.slice(0, open);
+	if (!text.trim()) return '';
+	const dialogue = parseResponse(extractReminderTags(text).cleanedText, companionName).dialogue;
+	// The parser's stand-in for an empty reply is not text to show mid-stream.
+	return dialogue === EMPTY_REPLY_PLACEHOLDER ? '' : dialogue;
+}
+const EMPTY_REPLY_PLACEHOLDER = 'Hmm... *thinking*';
 
 export interface TurnStreamSinks {
 	/** The live chat message. */

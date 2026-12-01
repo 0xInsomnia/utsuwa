@@ -86,3 +86,60 @@ test('withoutOrigin asks the plugin to drop Origin and keeps every other header'
 	}
 	assert.equal(new Headers(withoutOrigin(undefined).headers).get('origin'), '');
 });
+
+test('Android calls CORS-friendly providers with the WebView fetch, other hosts with the plugin', async () => {
+	const { useWebViewFetch } = await import('./provider-fetch.ts');
+	const venice = 'https://api.venice.ai/api/v1/chat/completions';
+	assert.equal(useWebViewFetch(venice, 'auto', true), true);
+	assert.equal(useWebViewFetch(venice, 'auto', false), false, 'desktop keeps the plugin');
+	assert.equal(useWebViewFetch('https://openrouter.ai/api/v1/chat/completions', 'auto', true), false);
+	assert.equal(useWebViewFetch('http://192.168.1.5:11434/api/chat', 'webview', true), false, 'never for plain http');
+	assert.equal(useWebViewFetch('https://openrouter.ai/api/v1/chat/completions', 'webview', false), true);
+	assert.equal(useWebViewFetch(venice, 'native', true), false);
+	assert.equal(useWebViewFetch('not a url', 'webview', true), false);
+});
+
+test('a WebView failure falls back to the native client and is remembered', async () => {
+	const { providerFetch: pf, useWebViewFetch, setProviderConnection } = await import('./provider-fetch.ts');
+	const g = globalThis as unknown as { isTauri?: boolean; fetch: typeof fetch };
+	const original = g.fetch;
+	const calls: string[] = [];
+	g.isTauri = true;
+	setProviderConnection('webview');
+	g.fetch = (async (input: RequestInfo | URL) => {
+		calls.push(String(input));
+		throw new TypeError('Failed to fetch');
+	}) as typeof fetch;
+	try {
+		// The plugin is unavailable outside Tauri, so the fallback itself rejects;
+		// what matters is that it was attempted and the host is now skipped.
+		await assert.rejects(pf('https://blocked.example/v1/models'));
+		assert.deepEqual(calls, ['https://blocked.example/v1/models']);
+		assert.equal(useWebViewFetch('https://blocked.example/v1/models', 'webview', true), false);
+		assert.equal(useWebViewFetch('https://other.example/v1/models', 'webview', true), true);
+	} finally {
+		g.fetch = original;
+		delete g.isTauri;
+		setProviderConnection('auto');
+	}
+});
+
+test('a successful WebView request is returned as is, Origin untouched', async () => {
+	const { providerFetch: pf, setProviderConnection } = await import('./provider-fetch.ts');
+	const g = globalThis as unknown as { isTauri?: boolean; fetch: typeof fetch };
+	const original = g.fetch;
+	let seen: RequestInit | undefined;
+	g.isTauri = true;
+	setProviderConnection('webview');
+	g.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => { seen = init; return new Response('streamed'); }) as typeof fetch;
+	try {
+		const res = await pf('https://api.venice.ai/api/v1/models', { headers: { Authorization: 'Bearer k' } });
+		assert.equal(await res.text(), 'streamed');
+		assert.equal(new Headers(seen?.headers).get('origin'), null);
+		assert.equal(new Headers(seen?.headers).get('authorization'), 'Bearer k');
+	} finally {
+		g.fetch = original;
+		delete g.isTauri;
+		setProviderConnection('auto');
+	}
+});

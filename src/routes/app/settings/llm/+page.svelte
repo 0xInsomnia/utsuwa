@@ -4,6 +4,7 @@
 	import { createLlmSettingsState, type LlmSettingsState } from '$lib/stores/ai-services-settings.svelte';
 	import { createFetchSignature } from '$lib/stores/ai-services-settings-logic';
 	import LlmSettings from '$lib/components/settings/LlmSettings.svelte';
+	import ProviderConnectionSettings from '$lib/components/settings/ProviderConnectionSettings.svelte';
 	import '../settings-page.css';
 
 	const state = createLlmSettingsState();
@@ -40,4 +41,5 @@
 
 	<LlmSettings {state} />
 	<LlmSettings state={visionState} />
+	<ProviderConnectionSettings />
 </div>

@@ -125,14 +125,72 @@ export function matchPhrase(phrase: string, elements: readonly PlanElement[]): M
 	return out.filter((m) => m.score === best);
 }
 
-// Words that make a turn about clothing, comfort or appearance.
-const RELEVANT = /\b(?:guardaroba|outfit|look|abbigliamento|vestit\w*|vestir\w*|rivest\w*|svest\w*|spogli\w*|abit[oi]|indoss\w*|togli\w*|leva(?:ti|re|rti)?|sfila\w*|mett(?:i|iti|ere|erti)|rimett\w*|cambia(?:ti|rti|re)\b|cambiamo|nud[oa]|caldo|freddo|fresc[oa]|comod[oa]|scald\w*|rilass\w*|elegante|sportiv[oa]|mesh|accessor\w*|clothes|clothing|wear\w*|undress\w*|dress\w*|hot|cold)\b/;
+// A wardrobe turn costs an extra LLM call before the reply, so only clear
+// clothing requests count. Everyday words ("fa caldo", "abito a Milano",
+// "devo mettere in ordine", "rilassati") must not trigger it.
+const CLOTHING_TOPIC = /\b(?:guardaroba|abbigliamento|vestit\w*|vestir\w*|rivest\w*|svest\w*|spogli\w*|indoss\w*|nud[oaie]|clothes|clothing|wardrobe|undress\w*|dress|dresses|dressed|mesh)\b/;
+// Reflexive requests to the companion ("togliti", "cambiati", "toglitela").
+const SELF_VERB = /^(?:togliti|toglierti|levati|levarti|sfilati|sfilarti|rimettiti|rimetterti|infilati|infilarti|copriti|coprirti|scopriti|scoprirti|cambiati|cambiarti)$/;
+const SELF_CLITIC = /^(?:togli|toglier|leva|levar|sfila|sfilar|metti|metter|rimetti|rimetter|infila|infilar|indossa|indossar)te(?:l[aoie]|ne)$/;
+// Idioms that use the same verbs ("levati dai piedi", "togliti il pensiero").
+const SELF_IDIOM = /^(?:dai|di|dalle|dalla|dal|da|il pensiero|un peso|lo sfizio|la voglia|un dubbio|dubbi)\b/;
+const PARTICIPLE_AUX = /^(?:sono|siamo|siete|sei|erano|eravamo|saranno|si|ci|vi)$/;
+const PUT_ON_SOMETHING =/\b(?:mettiti|metterti|mettere)\s+(?:qualcosa|qualche cosa|addosso|altro)\b/;
+// "toglila", "rimettilo": clothing only if the previous turn was about clothes.
+const OBJECT_CLITIC = /^(?:togli|leva|sfila|metti|rimetti|indossa|infila)l[aoie]$/;
+const CLOTHING_VERB = /^(?:togli\w*|lev(?:a|ati|arti|are|al[aoie]|atel[aoie])|sfil\w*|mett\w*|rimett\w*|indoss\w*|infil\w*|porti|portare|porta|cambi\w*|copri\w*|scopri\w*|wear\w*|put|take)$/;
+const POSSESSIVE = /^(?:tuo|tua|tuoi|tue|your)$/;
+// Garment words that are also everyday words ("abito a Milano", "sono al top",
+// "la borsa di studio", "guardo l orologio"): they need a clothing verb in the
+// sentence or a possessive right before them.
+const AMBIGUOUS_GARMENT = new Set([
+	'abito', 'abiti', 'top', 'tops', 'costume', 'divisa', 'uniforme', 'fascia', 'corona', 'velo', 'cuffia', 'cuffie', 'catena', 'cinta', 'benda',
+	'borsa', 'ali', 'orologio', 'maschera', 'nastro', 'gemma', 'gemme', 'ornamento', 'ornamenti', 'pendente', 'pendenti', 'slip', 'manica', 'maniche',
+	'polo', 'outfit', 'look', 'accessori', 'accessorio', 'bottom', 'bottoms', 'upper', 'lower', 'outer', 'pin', 'clip', 'badge', 'watch', 'ring', 'rings',
+	'bag', 'suit', 'cap', 'caps', 'chain', 'strap', 'straps', 'charm', 'mask', 'tie', 'bow', 'bows', 'decoration', 'wing', 'wings', 'crown', 'hood',
+	'veil', 'robe', 'uniform', 'vest', 'cape', 'acc', 'acce', 'headphones', 'cuff', 'cuffs', 'harness', 'ornament', 'ornaments', 'jewel', 'jewels',
+	'gem', 'gems', 'pouch', 'collar', 'glasses', 'overall', 'boot', 'boots', 'tee', 'pumps', 'sleeve', 'sleeves', 'tunic', 'cami', 'apron'
+]);
+const AMBIGUOUS_TOPIC = /\b(?:outfit|look|accessori|accessorio)\b/;
 
-export function isWardrobeRelevant(text: string, elements: readonly PlanElement[]): boolean {
+function inClothingContext(words: string[], index: number): boolean {
+	if (words.some((w) => CLOTHING_VERB.test(w) || SELF_VERB.test(w) || SELF_CLITIC.test(w))) return true;
+	return words.slice(Math.max(0, index - 2), index).some((w) => POSSESSIVE.test(w));
+}
+
+function mentionsGarment(q: string, words: string[], text: string, elements: readonly PlanElement[]): boolean {
+	for (const g of garmentWordsIn(text)) {
+		const index = words.indexOf(g.word);
+		if (!AMBIGUOUS_GARMENT.has(g.word) || index < 0 || inClothingContext(words, index)) return true;
+	}
+	const topic = AMBIGUOUS_TOPIC.exec(q);
+	if (topic && inClothingContext(words, words.indexOf(topic[0]))) return true;
+	// The user may call a garment by its learned label ("il bomber"). A label
+	// made only of everyday words ("abito") needs the same context.
+	return elements.some((e) => {
+		const label = norm(e.label);
+		if (!e.wearable || label.length <= 3 || !(' ' + q + ' ').includes(' ' + label + ' ')) return false;
+		const labelWords = label.split(' ');
+		return !labelWords.every((w) => AMBIGUOUS_GARMENT.has(w)) || inClothingContext(words, words.indexOf(labelWords[0]));
+	});
+}
+
+/**
+ * True when the message is about the companion's clothes and needs the
+ * wardrobe planner. `previous` (the last exchange) lets short follow-ups
+ * such as "sì, toglila" count when the conversation was already about clothes.
+ */
+export function isWardrobeRelevant(text: string, elements: readonly PlanElement[], previous = ''): boolean {
 	const q = norm(text);
-	if (RELEVANT.test(q) || garmentWordsIn(text).length) return true;
-	// The user may call a garment by its learned label ("il bomber").
-	return elements.some((e) => e.wearable && e.label.length > 3 && (' ' + q + ' ').includes(' ' + norm(e.label) + ' '));
+	const words = q.split(' ').filter(Boolean);
+	if (CLOTHING_TOPIC.test(q) || PUT_ON_SOMETHING.test(q)) return true;
+	for (let i = 0; i < words.length; i++) {
+		if (SELF_CLITIC.test(words[i])) return true;
+		// "sono cambiati i tempi" is a participle, not a request.
+		if (SELF_VERB.test(words[i]) && !PARTICIPLE_AUX.test(words[i - 1] ?? '') && !SELF_IDIOM.test(words.slice(i + 1, i + 3).join(' '))) return true;
+	}
+	if (mentionsGarment(q, words, text, elements)) return true;
+	return !!previous && words.some((w) => OBJECT_CLITIC.test(w)) && isWardrobeRelevant(previous, elements);
 }
 
 export type ComfortIntent = 'restore' | 'lighter' | 'warmer' | null;

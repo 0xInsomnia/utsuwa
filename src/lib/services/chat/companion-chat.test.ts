@@ -145,7 +145,7 @@ test('companion chat preserves native speech across direct and hosted state bloc
 		}]
 	});
 	try {
-		const { sendCompanionMessage, cancelActiveTurn } = await server.ssrLoadModule('/src/lib/services/chat/companion-chat.ts');
+		const { sendCompanionMessage, cancelActiveTurn, drainPostTurn } = await server.ssrLoadModule('/src/lib/services/chat/companion-chat.ts');
 		const { streamChat } = await server.ssrLoadModule('/src/lib/services/llm/transport.ts');
 		const { POST } = await server.ssrLoadModule('/src/routes/api/chat/+server.ts');
 		const state = '\n```json\n{"mood_change":{"emotion":"happy","intensity_delta":2},"new_memory":"They are learning Spanish"}\n```\nDuplicate text must stay hidden.';
@@ -996,6 +996,8 @@ test('companion chat preserves native speech across direct and hosted state bloc
 			const image = { id: 'img-1', mimeType: 'image/png', base64: 'eA==', blob: new Blob(['x'], { type: 'image/png' }) };
 			try {
 				await sendCompanionMessage('Look', [image], hooks);
+				// The keepsake is saved after the reply, in the background.
+				await drainPostTurn();
 			} finally {
 				speech.activeProvider = provider;
 				fixtures.keepImage = async () => {};
@@ -1041,8 +1043,9 @@ test('companion chat preserves native speech across direct and hosted state bloc
 				const image = { id: 'img-1', mimeType: 'image/png', base64: 'eA==', blob: new Blob(['x'], { type: 'image/png' }) };
 				await sendCompanionMessage('Remember this long message?', [image], hooks);
 				assert.equal(upstream, 1);
-				// Same readable message on both paths, not xsai's raw "Remote sent 401 response: {...}"
-				assert.equal(chatStore.error, 'Invalid API key');
+				// A readable message on both paths, not xsai's raw "Remote sent 401 response: {...}";
+				// the direct transport also names the HTTP status.
+				assert.match(chatStore.error ?? '', /^(?:HTTP 401 — )?Invalid API key$/);
 				assert.equal(messages.some((m) => m.role === 'user'), false, 'the failed bubble is taken back');
 				assert.equal(fixtures.chatDraftStore.draft, 'Remember this long message?');
 				assert.equal(fixtures.chatDraftStore.pending.length, 1);
@@ -1072,6 +1075,7 @@ test('companion chat preserves native speech across direct and hosted state bloc
 				));
 				try {
 					await sendCompanionMessage('Meet Miso', [image], hooks);
+					await drainPostTurn();
 				} finally {
 					visionEnabled = false;
 					fixtures.keepImage = async () => {};
@@ -1101,7 +1105,7 @@ test('companion chat preserves native speech across direct and hosted state bloc
 					visionEnabled = false;
 				}
 				assert.deepEqual(bodies.map((b) => b.model), ['vision-model'], 'the chat model is never asked');
-				assert.equal(chatStore.error, 'Vision model: Invalid API key');
+				assert.match(chatStore.error ?? '', /^Vision model: (?:HTTP 401 — )?Invalid API key$/);
 				assert.equal(messages.length, 0);
 				assert.equal(fixtures.chatDraftStore.draft, 'Meet Miso');
 				assert.equal(fixtures.chatDraftStore.pending.length, 1);
@@ -1371,27 +1375,34 @@ test('companion chat preserves native speech across direct and hosted state bloc
 			assert.equal(chatStore.error, 'Prompt is too long');
 			assert.equal(fixtures.chatDraftStore.draft, 'Hello');
 		});
-		await t.test('Stop during post-processing still leaves the cleaned reply on screen', { timeout: 5000 }, async (t) => {
-			direct = true; llmProvider = 'openai-compatible'; speechEnabled = false; resetTurn();
+		await t.test('slow post-processing never holds the reply, the voice or the input', { timeout: 5000 }, async (t) => {
+			direct = true; llmProvider = 'openai-compatible'; speechEnabled = true; resetTurn();
 			t.mock.method(globalThis, 'fetch', async () => new Response(sse('<think>plan</think>Hello there!' + state) + 'data: [DONE]\n\n'));
-			// Without the OmniVoice display cleaner the live bubble holds the raw stream
 			const provider = speech.activeProvider;
 			speech.activeProvider = 'elevenlabs';
 			const original = fixtures.processCompanionTurn;
-			let processing!: () => void;
-			const started = new Promise<void>((resolve) => (processing = resolve));
-			fixtures.processCompanionTurn = () => { processing(); return new Promise(() => {}); };
+			let finish!: () => void;
+			const done = new Promise<void>((resolve) => (finish = resolve));
+			let processed = false;
+			// Extraction and memory writes still running when the turn returns.
+			fixtures.processCompanionTurn = async (input) => { await done; processed = true; return original(input); };
+			const shownLive: string[] = [];
 			try {
-				const turn = sendCompanionMessage('Hello', [], hooks);
-				await started;
-				cancelActiveTurn();
-				await turn;
+				await sendCompanionMessage('Hello', [], { ...hooks, setLatestResponse: (text: string) => { latest = text; shownLive.push(text); } });
+				assert.equal(processed, false, 'the turn did not wait for post-processing');
+				assert.equal(chatStore.isLoading, false, 'the input is free');
+				assert.equal(messages.at(-1)?.content, 'Hello there!');
+				assert.equal(latest, 'Hello there!');
+				assert.deepEqual(said, ['Hello there!'], 'speech started right away');
+				assert.ok(shownLive.every((text) => !/think|json|plan/.test(text)), JSON.stringify(shownLive));
 			} finally {
+				finish();
+				await drainPostTurn();
 				fixtures.processCompanionTurn = original;
 				speech.activeProvider = provider;
 			}
-			assert.deepEqual(hints, ['Stopped']);
-			assert.equal(messages.at(-1)?.content, 'Hello there!');
+			assert.equal(processed, true);
+			assert.equal(turns.at(-1)?.stateUpdates?.newMemory, 'They are learning Spanish');
 		});
 		await t.test('Stop declines a tool confirmation the user never answered', { timeout: 5000 }, async (t) => {
 			direct = true; llmProvider = 'openai-compatible'; speechEnabled = false; resetTurn();
