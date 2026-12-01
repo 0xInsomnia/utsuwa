@@ -210,16 +210,14 @@ function createWardrobeStore() {
 	/** Elements whose identity is worth a look: everything that is not plainly body or hair. */
 	function pendingVision(): WardrobeItem[] {
 		const examined = new Set(record.examined);
-		// A whole body is only sent alone when it is a VRoid body (…_SKIN
-		// material): VRoid paints clothes on the skin and has no explicit
-		// anatomy. Other models often have a nude base body under separate
-		// garments, which is never rendered bare for analysis.
+		// The whole body is analyzed too (any model): it reveals clothes painted
+		// on the skin and tells the companion what is under the garments.
+		// Small, clearly named face parts are skipped to save requests.
 		const wholeBody = (i: WardrobeItem) => (i.regions.chest ?? 0) > 0.05 && (i.regions.hips ?? 0) > 0.05 && i.triangles > 1500;
-		const vroidBody = (i: WardrobeItem) => wholeBody(i) && /_SKIN$/i.test(i.materialName);
 		// Hair materials are included because authors often put clips,
 		// ribbons and ears in them.
 		return items.filter((i) => !examined.has(i.key) && i.classification.source !== 'user' && i.triangles > 0 &&
-			(i.auto.category !== 'anatomy' || vroidBody(i) || (i.auto.confidence !== 'high' && !wholeBody(i))));
+			(i.auto.category !== 'anatomy' || wholeBody(i) || i.auto.confidence !== 'high'));
 	}
 
 	function saveVision(results: { id: string; stored: StoredClassification | null; type: string }[], examinedIds: string[]) {
