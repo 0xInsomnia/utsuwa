@@ -44,13 +44,6 @@ function createVrmStore() {
 		flashRequest = { emotion, seq: ++flashSeq };
 	}
 
-	// Prototype: procedural gestures (no clip), same request pattern.
-	let gestureRequest = $state<{ id: string; seq: number } | null>(null);
-	let gestureSeq = 0;
-	function requestGesture(id: string) {
-		gestureRequest = { id, seq: ++gestureSeq };
-	}
-
 	// Developer page weights, read every frame by the model; plain Map on purpose
 	const manualExpressions = new Map<string, number>();
 
@@ -217,10 +210,6 @@ function createVrmStore() {
 			return flashRequest;
 		},
 		requestFlash,
-		get gestureRequest() {
-			return gestureRequest;
-		},
-		requestGesture,
 		get headPosition() {
 			return headPosition;
 		},
