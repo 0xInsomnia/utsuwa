@@ -93,6 +93,10 @@ test('reportedVision reads each server shape and stays quiet otherwise', () => {
 	// OpenRouter-style /models
 	assert.equal(reportedVision({ id: 'x', architecture: { input_modalities: ['text', 'image'] } }), true);
 	assert.equal(reportedVision({ id: 'x', architecture: { input_modalities: ['text'] } }), false);
+	// Venice /models reports vision per model, overriding name guesses both ways
+	assert.equal(reportedVision({ id: 'venice-uncensored-1-2', model_spec: { capabilities: { supportsVision: true } } }), true);
+	assert.equal(reportedVision({ id: 'e2ee-gemma-4-26b-a4b-uncensored-p', model_spec: { capabilities: { supportsVision: false } } }), false);
+	assert.equal(reportedVision({ id: 'x', model_spec: { capabilities: { supportsFunctionCalling: true } } }), undefined);
 	// Plain OpenAI list entries and junk say nothing
 	assert.equal(reportedVision({ id: 'gpt-4o', object: 'model' }), undefined);
 	assert.equal(reportedVision({ capabilities: { tools: true } }), undefined);

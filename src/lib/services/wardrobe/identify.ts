@@ -64,7 +64,8 @@ async function run({ signal, maxSheets = 4, force = false }: { signal?: AbortSig
 				...llm,
 				systemPrompt: VISION_SYSTEM,
 				messages: [{ role: 'user', content: [{ type: 'text', text }, { type: 'image', mimeType: image.mimeType, data: image.base64 }] }],
-				maxTokens: 2000,
+				maxTokens: 4000,
+				disableThinking: true,
 				...(llm.isLocal && { temperature: 0 }),
 				signal
 			}, () => {});

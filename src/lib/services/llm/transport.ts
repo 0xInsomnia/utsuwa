@@ -59,6 +59,9 @@ export interface ChatRequest extends LLMTarget {
 	frequencyPenalty?: number;
 	/** Native tool definitions for providers that support function calling. */
 	tools?: Record<string, unknown>[];
+	/** Short technical calls (wardrobe planner, part identification): ask providers
+	 *  that support it to skip reasoning, so the answer is not lost to thinking. */
+	disableThinking?: boolean;
 	signal?: AbortSignal;
 	/** Called before each automatic retry of a temporary failure. */
 	onRetry?: (attempt: number, delayMs: number) => void;
@@ -278,7 +281,7 @@ async function streamDirect(
 			: JSON.stringify({
 					model,
 					messages: messagesWithSystem.map(toWireMessage),
-					...(isVeniceApi(providerBaseURL) && { venice_parameters: { include_venice_system_prompt: false } }),
+					...(isVeniceApi(providerBaseURL) && { venice_parameters: { include_venice_system_prompt: false, ...(options.disableThinking && { disable_thinking: true }) } }),
 					stream: true,
 					...(options.temperature !== undefined && { temperature: options.temperature }),
 					...(options.maxTokens !== undefined && { max_tokens: options.maxTokens }),

@@ -79,13 +79,21 @@ export function resolveVision(check: VisionCheck): { capable: boolean; source: V
 
 /**
  * Pull a vision answer out of one model entry, in whichever shape the server
- * uses: Ollama /api/show (`capabilities: [..., 'vision']`), LM Studio
+ * uses: Venice /models (`model_spec.capabilities.supportsVision`),
+ * Ollama /api/show (`capabilities: [..., 'vision']`), LM Studio
  * /api/v1/models (`capabilities.vision`), or OpenRouter-style lists
  * (`architecture.input_modalities`). Anything else stays undefined.
  */
 export function reportedVision(entry: unknown): boolean | undefined {
 	if (!entry || typeof entry !== 'object') return undefined;
-	const { capabilities, architecture } = entry as { capabilities?: unknown; architecture?: unknown };
+	const { capabilities, architecture, model_spec } = entry as { capabilities?: unknown; architecture?: unknown; model_spec?: unknown };
+	// Venice /models: model_spec.capabilities.supportsVision
+	if (model_spec && typeof model_spec === 'object') {
+		const caps = (model_spec as { capabilities?: unknown }).capabilities;
+		if (caps && typeof caps === 'object' && typeof (caps as { supportsVision?: unknown }).supportsVision === 'boolean') {
+			return (caps as { supportsVision: boolean }).supportsVision;
+		}
+	}
 	if (Array.isArray(capabilities)) return capabilities.includes('vision');
 	if (capabilities && typeof capabilities === 'object' && 'vision' in capabilities) {
 		const { vision } = capabilities as { vision: unknown };

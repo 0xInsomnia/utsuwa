@@ -184,6 +184,22 @@ test('llm transport and active model', async (t) => {
 			fx.tauri = false;
 		});
 
+		await t.test('Venice skips reasoning only for technical calls that ask for it', async (t) => {
+			fx.tauri = true;
+			const bodies: Record<string, unknown>[] = [];
+			t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+				assert.equal(url, 'https://api.venice.ai/api/v1/chat/completions');
+				bodies.push(JSON.parse(String(init.body)));
+				return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: '{}' } }] })}\n\n`);
+			});
+			const venice = { provider: 'openai-compatible' as const, model: 'venice-uncensored-1-2', apiKey: 'k', baseURL: 'https://api.venice.ai/api/v1', messages: [], systemPrompt: '' };
+			await streamChat({ ...venice, disableThinking: true }, () => {});
+			await streamChat(venice, () => {});
+			assert.deepEqual(bodies[0].venice_parameters, { include_venice_system_prompt: false, disable_thinking: true });
+			assert.deepEqual(bodies[1].venice_parameters, { include_venice_system_prompt: false });
+			fx.tauri = false;
+		});
+
 		await t.test('streamChat reports the growing text and returns it on both transports', async (t) => {
 			for (const tauri of [false, true]) {
 				fx.tauri = tauri;
