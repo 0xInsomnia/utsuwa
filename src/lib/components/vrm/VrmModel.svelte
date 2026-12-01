@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { T, useThrelte, useTask } from '@threlte/core';
 	import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-	import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
+	import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from '@pixiv/three-vrm';
 	import { createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 	import { loadVrmAnimation } from '$lib/services/vrm-animations';
 	import { vrmStore } from '$lib/stores/vrm.svelte';
@@ -23,6 +23,7 @@
 	import { lipSyncAnalyzer } from '$lib/services/lipsync/analyzer';
 	import { AvatarAnimator } from '$lib/services/avatar/avatar-animator';
 	import { BodyMotion } from '$lib/services/avatar/body-motion';
+	import { GesturePlayer } from '$lib/engine/gestures';
 	import {
 		embeddedThumbnail,
 		imageToDataUrl,
@@ -223,6 +224,8 @@
 	// Tap reactions: an expression flash plus a decaying rotation nudge whose
 	// motion the spring bones inherit. Repeat taps inside the window escalate.
 	const body = new BodyMotion();
+	// Prototype: procedural gestures layered over the running animation.
+	const gestures = new GesturePlayer();
 	let reactionFace: { name: string; weight: number; t: number; duration: number } | null = null;
 	// Happy face worn during an emote; owns its expression over the mood face
 	let emoteFace: string | null = null;
@@ -262,6 +265,15 @@
 			// Half strength while she is talking: the head is already moving,
 			// and a full kick layered on that read as a jump
 			body.tap(targetVrm, request.zone, spec.impulse * (shouldTalk ? 0.5 : 1));
+		});
+	});
+
+	// Prototype: a procedural gesture asked for by id
+	$effect(() => {
+		const request = vrmStore.gestureRequest;
+		if (!request) return;
+		untrack(() => {
+			if (vrm) gestures.play(request.id);
 		});
 	});
 
@@ -417,6 +429,8 @@
 				// physics-intensity effect, so it applies over fresh bases.
 				springBase = snapshotSpringBase(loadedVrm);
 
+				gestures.clear();
+				gestures.setVersion(loadedVrm.meta?.metaVersion !== '1');
 				vrm = loadedVrm;
 				group = loadedVrm.scene;
 				animator = createAnimator(loadedVrm);
@@ -492,6 +506,7 @@
 		body.beginFrame();
 		animator?.update(delta);
 		body.afterMixer(model, camera.current, delta, displayStore.physicsIntensity);
+		gestures.update((name) => model.humanoid.getNormalizedBoneNode(name as VRMHumanBoneName), delta);
 
 		if (reactionFace && model.expressionManager) {
 			reactionFace.t += delta;
