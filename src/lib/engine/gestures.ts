@@ -67,8 +67,8 @@ export const GESTURES: GestureDef[] = [
 	{
 		id: 'braccia_incrociate', label: 'Braccia incrociate', description: 'incrocia le braccia sul petto', hold: 2.4,
 		arms: [
-			{ side: 'right', target: at((lm) => lm.chest, -0.2, -0.12, 0.2), pole: dir(0.7, -1, -0.1), hand: [0, 0, -10], fingers: 'relaxed' },
-			{ side: 'left', target: at((lm) => lm.chest, 0.2, -0.2, 0.17), pole: dir(-0.7, -1, -0.1), hand: [0, 0, -10], fingers: 'relaxed' }
+			{ side: 'right', target: at((lm) => lm.chest, -0.2, -0.14, 0.28), pole: dir(0.7, -1, -0.1), hand: [0, 0, -10], fingers: 'relaxed' },
+			{ side: 'left', target: at((lm) => lm.chest, 0.2, -0.22, 0.25), pole: dir(-0.7, -1, -0.1), hand: [0, 0, -10], fingers: 'relaxed' }
 		],
 		look: { headPitch: 5, headYaw: 8, spineLean: -3 }
 	},
