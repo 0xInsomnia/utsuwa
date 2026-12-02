@@ -137,35 +137,29 @@ export interface SendCompanionMessageOptions {
 	turnTimeoutMs?: number;
 }
 
-// Serialize best-effort local acknowledgements without holding the chat lock.
-// The visible confirmation is authoritative even if IndexedDB or TTS fails.
-let wardrobeMemoryQueue: Promise<void> = Promise.resolve();
 let clearingConversation = false;
 export function beginConversationReset(): boolean {
 	if (clearingConversation || chatStore.isLoading || activeTurn) return false;
 	clearingConversation = true; return true;
 }
 export function endConversationReset() { clearingConversation = false; }
-export async function drainWardrobeMemory() { await wardrobeMemoryQueue; await drainPostTurn(); }
 
-// Mood, memory extraction and saving run after the reply is already shown
-// and spoken, so they never delay it. The next turn waits for them (bounded)
-// so the exchange is recorded in order before the next prompt is built.
+// Serialize memory writes and other post-reply work across regular and
+// wardrobe turns. New prompts use the live chat history, so they don't wait
+// for this queue. A reset must drain it before deleting stored conversation
+// data, otherwise an older turn could write that data back after the reset.
 let postTurn: Promise<void> = Promise.resolve();
-const POST_TURN_WAIT_MS = 30_000;
 export function drainPostTurn(): Promise<void> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const cap = new Promise<void>((resolve) => { timer = setTimeout(resolve, POST_TURN_WAIT_MS); });
-	return Promise.race([postTurn, cap]).finally(() => clearTimeout(timer));
+	return postTurn;
 }
 function runAfterReply(work: () => Promise<void>) {
-	postTurn = work().catch((error) => console.debug('[Chat] Post-reply processing failed:', error));
+	postTurn = postTurn.then(work).catch((error) => console.debug('[Chat] Post-reply processing failed:', error));
 }
 function persistWardrobeReply(user: string, reply: string) {
-	wardrobeMemoryQueue = wardrobeMemoryQueue.then(async () => {
+	runAfterReply(async () => {
 		await recordTurn({ role: 'user', content: user });
 		await recordTurn({ role: 'assistant', content: reply });
-	}).catch(error => console.debug('[Wardrobe] Memory save failed:', error));
+	});
 }
 
 function speakWardrobeReply(reply: string) {
@@ -255,8 +249,6 @@ export async function sendCompanionMessage(
 	}
 
 	try {
-		// The previous reply's memory work finishes first, so this prompt sees it.
-		await untilAborted(drainPostTurn());
 		const consciousnessSettings = modulesStore.getModuleSettings('consciousness');
 		const llm = resolveActiveLLM();
 		const contextSize = consciousnessSettings.contextSize || undefined;

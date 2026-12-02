@@ -1404,6 +1404,49 @@ test('companion chat preserves native speech across direct and hosted state bloc
 			assert.equal(processed, true);
 			assert.equal(turns.at(-1)?.stateUpdates?.newMemory, 'They are learning Spanish');
 		});
+		await t.test('the next prompt includes the live exchange without waiting for memory saves', { timeout: 5000 }, async (t) => {
+			await drainPostTurn();
+			direct = true; llmProvider = 'openai-compatible'; speechEnabled = false; resetTurn();
+			const requests: { role: string; content: string }[][] = [];
+			const persisted: string[] = [];
+			const original = fixtures.processCompanionTurn;
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			fixtures.processCompanionTurn = async (input) => {
+				if (input.companionResponse.startsWith('First reply')) await held;
+				persisted.push(parseResponse(input.companionResponse).dialogue);
+				return original(input);
+			};
+			t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+				requests.push(JSON.parse(String(init.body)).messages);
+				const reply = requests.length === 1 ? 'First reply' : 'Second reply';
+				return new Response(sse(reply + state) + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+			});
+			let second: Promise<void> | undefined;
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				await sendCompanionMessage('First question', [], hooks);
+				second = sendCompanionMessage('Second question', [], hooks);
+				await Promise.race([second, new Promise<never>((_, reject) => {
+					timer = setTimeout(() => reject(new Error('Second reply was blocked by the first memory save')), 1000);
+				})]);
+				assert.equal(requests.length, 2);
+				assert.deepEqual(requests[1].slice(-3), [
+					{ role: 'user', content: 'First question' },
+					{ role: 'assistant', content: 'First reply' },
+					{ role: 'user', content: 'Second question' }
+				]);
+				assert.equal(latest, 'Second reply');
+				assert.deepEqual(persisted, [], 'memory saves remain in order');
+			} finally {
+				clearTimeout(timer);
+				release();
+				await second;
+				await drainPostTurn();
+				fixtures.processCompanionTurn = original;
+			}
+			assert.deepEqual(persisted, ['First reply', 'Second reply']);
+		});
 		await t.test('Stop declines a tool confirmation the user never answered', { timeout: 5000 }, async (t) => {
 			direct = true; llmProvider = 'openai-compatible'; speechEnabled = false; resetTurn();
 			const mcp = fixtures.mcpStore as unknown as {
