@@ -1,12 +1,12 @@
 name: Android APK (Neliel)
 on:
   push:
-    branches: [feature/android-apk]
+    branches: [fix/android-chat-memory-latency]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: android-apk
+  group: android-apk-chat-latency-test
   cancel-in-progress: true
 jobs:
   build:
@@ -118,50 +118,14 @@ jobs:
           sha256sum signed-output/Neliel-Android.apk | awk '{print $1 "  Neliel-Android.apk"}' > signed-output/SHA256SUMS.txt
           rm -f apk-output/*.apk
           cp signed-output/Neliel-Android.apk apk-output/
-      - name: Generate verified delta patches from recent signed releases
-        if: env.VITE_NELIEL_ANDROID_SIGNED == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tempdir=$(mktemp -d)
-          trap 'rm -rf "$tempdir"' EXIT
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '.[] | select(.draft == false) | .tag_name' |
-            grep -E '^neliel-android-[0-9]+$' | sed 's/neliel-android-//' | sort -nr | head -n 3 > "$tempdir/codes" || true
-          while read -r code; do
-            [[ "$code" =~ ^[0-9]+$ ]] || continue
-            (( code < NELIEL_BUILD_CODE )) || continue
-            mkdir -p "$tempdir/$code"
-            if ! gh release download "neliel-android-$code" --pattern 'Neliel-Android.apk' --pattern 'SHA256SUMS.txt' --dir "$tempdir/$code"; then
-              echo "::warning::Could not retrieve base $code"; continue
-            fi
-            if ! (cd "$tempdir/$code" && sha256sum --check SHA256SUMS.txt); then
-              echo "::warning::Invalid base $code"; continue
-            fi
-            python3 scripts/apk-delta.py "$tempdir/$code/Neliel-Android.apk" signed-output/Neliel-Android.apk "signed-output/Neliel-from-$code.delta.gz"
-            rm -rf "$tempdir/$code"
-          done < "$tempdir/codes"
-      - name: Publish signed Android APK as direct download
-        if: env.VITE_NELIEL_ANDROID_SIGNED == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="neliel-android-$NELIEL_BUILD_CODE"
-          # Never replace an already published build with different bytes.
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release already exists; new builds require a new workflow run."
-            exit 0
-          fi
-          shopt -s nullglob
-          patches=(signed-output/*.delta.gz)
-          gh release create "$tag" signed-output/Neliel-Android.apk signed-output/SHA256SUMS.txt "${patches[@]}" --target "$GITHUB_SHA" --title "Neliel Android $NELIEL_BUILD_CODE" --notes "Signed Android ARM64 update. Commit $GITHUB_SHA. Install over the previous permanently signed Neliel version." --prerelease
-      - name: Upload APK for testing
+      - name: Require signed update
+        run: test -s signed-output/Neliel-Android.apk
+      - name: Upload signed test APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Neliel-Android-ARM64
-          path: apk-output/*.apk
+          name: Neliel-Android-ARM64-chat-fix
+          path: |
+            signed-output/Neliel-Android.apk
+            signed-output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
