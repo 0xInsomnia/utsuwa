@@ -152,7 +152,11 @@ export async function retrieveRelevantContext(
 		const all = await memoryStorage.getFacts();
 		const words = [...new Set(userMessage.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])]
 			.filter(w => !['che','cosa','come','sono','della','delle','dello','degli','dove','quale','quali','quando','ricordi','ricordo','ricordati','sai','del','per','con','una','non','mio','mia','miei','mie','the','what','about','remember','know','you','your','and','with'].includes(w));
-		const score = (fact: Fact) => words.reduce((n, w) => n + (fact.content.toLowerCase().includes(w) ? 1 : 0), 0);
+		const scores = new Map(all.map(fact => {
+			const content = fact.content.toLowerCase();
+			return [fact, words.reduce((n, w) => n + (content.includes(w) ? 1 : 0), 0)] as const;
+		}));
+		const score = (fact: Fact) => scores.get(fact) ?? 0;
 		const manual = all.filter(f => f.source === 'manual' || f.source === 'explicit-user')
 			.sort((a,b) => score(b) - score(a) || b.importance - a.importance || b.createdAt.getTime() - a.createdAt.getTime());
 		const matching = all.filter(f => score(f) > 0).sort((a,b) => score(b) - score(a) || b.importance - a.importance);

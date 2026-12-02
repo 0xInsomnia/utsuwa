@@ -181,7 +181,7 @@ function mentionsGarment(q: string, words: string[], text: string, elements: rea
  * such as "sì, toglila" count when the conversation was already about clothes.
  */
 export function isWardrobeRelevant(text: string, elements: readonly PlanElement[], previous = ''): boolean {
-	const q = norm(text);
+	const q = norm(text).replace(/\b(?:al top|top di gamma)\b/g, ' ');
 	const words = q.split(' ').filter(Boolean);
 	if (CLOTHING_TOPIC.test(q) || PUT_ON_SOMETHING.test(q)) return true;
 	for (let i = 0; i < words.length; i++) {
@@ -189,7 +189,7 @@ export function isWardrobeRelevant(text: string, elements: readonly PlanElement[
 		// "sono cambiati i tempi" is a participle, not a request.
 		if (SELF_VERB.test(words[i]) && !PARTICIPLE_AUX.test(words[i - 1] ?? '') && !SELF_IDIOM.test(words.slice(i + 1, i + 3).join(' '))) return true;
 	}
-	if (mentionsGarment(q, words, text, elements)) return true;
+	if (mentionsGarment(q, words, q, elements)) return true;
 	return !!previous && words.some((w) => OBJECT_CLITIC.test(w)) && isWardrobeRelevant(previous, elements);
 }
 

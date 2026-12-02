@@ -92,7 +92,8 @@ test('Android calls CORS-friendly providers with the WebView fetch, other hosts 
 	const venice = 'https://api.venice.ai/api/v1/chat/completions';
 	assert.equal(useWebViewFetch(venice, 'auto', true), true);
 	assert.equal(useWebViewFetch(venice, 'auto', false), false, 'desktop keeps the plugin');
-	assert.equal(useWebViewFetch('https://openrouter.ai/api/v1/chat/completions', 'auto', true), false);
+	assert.equal(useWebViewFetch('https://openrouter.ai/api/v1/chat/completions', 'auto', true), true);
+	assert.equal(useWebViewFetch('https://other.example/v1/chat/completions', 'auto', true), false);
 	assert.equal(useWebViewFetch('http://192.168.1.5:11434/api/chat', 'webview', true), false, 'never for plain http');
 	assert.equal(useWebViewFetch('https://openrouter.ai/api/v1/chat/completions', 'webview', false), true);
 	assert.equal(useWebViewFetch(venice, 'native', true), false);

@@ -19,7 +19,7 @@
 		{ value: 'native', label: 'Nativo' }
 	];
 	const notes: Record<ProviderConnection, string> = {
-		auto: 'Diretto per i provider che lo permettono (Venice), nativo per gli altri. Consigliato.',
+		auto: 'Diretto per i provider che lo permettono (Venice e OpenRouter), nativo per gli altri. Consigliato.',
 		webview: 'Prova il collegamento diretto con tutti i provider; chi lo rifiuta passa al nativo.',
 		native: 'Tutto passa dal client nativo Android, come nelle versioni precedenti. Più lento in streaming.'
 	};

@@ -10,7 +10,8 @@ import {
 	PLANNER_SYSTEM, comfortIntent, enforcePolicy, explicitPlan, isWardrobeRelevant, localComfortPlan,
 	isQuestionOnly, withAttachedAccessories, parsePlannerReply, plannerUserText, technicalMeshCommand, type PolicyDecision, type WardrobeAction
 } from '$lib/engine/wardrobe/plan';
-import { identifyWardrobe, identificationRunning, resolveWardrobeVision } from './identify';
+import { withinChatBudget } from '$lib/services/chat/latency-budget';
+import './identify'; // Registers background recognition when the VRM is attached.
 
 export interface WardrobeTurn {
 	relevant: boolean;
@@ -50,21 +51,13 @@ export async function prepareWardrobeTurn(o: WardrobeTurnOptions): Promise<Wardr
 		return { relevant: true, context: buildContext(outcomes, [], '', found.length ? [] : [technical.name]), outcomes, rejected: [], localReply, planSource: 'comando tecnico' };
 	}
 
-	let elements = wardrobeStore.planElements();
+	const elements = wardrobeStore.planElements();
 	// The last exchange lets a follow-up like "sì, toglila" count.
 	const previous = o.history.slice(-2).map((m) => m.content).join('\n');
 	if (!isWardrobeRelevant(o.text, elements, previous)) return empty;
-
-	// Learn unidentified parts first (saved per VRM, so this happens once).
-	if (wardrobeStore.pendingVision().length && !('error' in resolveWardrobeVision()) && wardrobeStore.visionFailures < 3) {
-		o.onPhase?.('seeing');
-		o.bumpStall?.();
-		await (identificationRunning() ?? identifyWardrobe({ signal: o.signal, maxSheets: 2 })).catch((error) => {
-			if (o.signal.aborted) throw error;
-		});
-		o.onPhase?.('thinking');
-		elements = wardrobeStore.planElements();
-	}
+	// Consume the live inventory, including classifications learned so far.
+	// Recognition on avatar load and explicit analysis in the wardrobe panel
+	// run independently; even a real wardrobe command must not join that queue.
 
 	let actions: WardrobeAction[] = [];
 	let planSource: WardrobeTurn['planSource'] = 'locale';
@@ -80,7 +73,8 @@ export async function prepareWardrobeTurn(o: WardrobeTurnOptions): Promise<Wardr
 		wardrobeStore.addLog('llm', `Pianificatore → ${o.llm.provider}/${o.llm.model}`, { system: PLANNER_SYSTEM, user });
 		try {
 			o.bumpStall?.();
-			const raw = await streamChat({ ...o.llm, systemPrompt: PLANNER_SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 3000, disableThinking: true, signal: o.signal, ...(o.llm.isLocal && { temperature: 0 }) }, () => o.bumpStall?.());
+			const llm = o.llm;
+			const raw = await withinChatBudget(signal => streamChat({ ...llm, systemPrompt: PLANNER_SYSTEM, messages: [{ role: 'user', content: user }], maxTokens: 1600, disableThinking: true, signal, ...(llm.isLocal && { temperature: 0 }) }, () => o.bumpStall?.()), 5000, o.signal, '');
 			const parsed = parsePlannerReply(raw, elements);
 			wardrobeStore.addLog('llm', `Pianificatore ← ${parsed.ok ? parsed.actions.length + ' azioni' : 'risposta non interpretabile'}`, { raw: raw.slice(0, 1200) });
 			if (parsed.ok) { actions = parsed.actions; planSource = 'llm'; plannerNote = parsed.note; }

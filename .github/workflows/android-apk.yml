@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: android-apk
   cancel-in-progress: true
@@ -69,6 +70,8 @@ jobs:
         run: python3 scripts/fetch-neliel-animations.py
       - name: Test animation registry
         run: node --test --experimental-strip-types src/lib/stores/animation-library-parser.test.ts src/lib/engine/avatar-behavior.test.ts src/lib/engine/avatar-routine.test.ts src/lib/engine/avatar-appearance.test.ts src/lib/engine/wardrobe/wardrobe.test.ts src/lib/services/platform/provider-fetch.test.ts src/lib/services/avatar/avatar-animator.test.ts
+      - name: Test chat latency and speech
+        run: node --test --experimental-strip-types src/lib/services/chat/latency-budget.test.ts src/lib/services/chat/companion-chat.test.ts src/lib/services/chat/turn-stream.test.ts src/lib/services/voice-orchestrator.test.ts
       - name: Test APK delta reconstruction
         run: python3 scripts/test-apk-delta.py
       - name: Initialize Android project
@@ -142,6 +145,19 @@ jobs:
             python3 scripts/apk-delta.py "$tempdir/$code/Neliel-Android.apk" signed-output/Neliel-Android.apk "signed-output/Neliel-from-$code.delta.gz"
             rm -rf "$tempdir/$code"
           done < "$tempdir/codes"
+          # Build 1000027 was a signed test artifact, not a release. Include
+          # it while it is available without putting it into the update feed.
+          if (( NELIEL_BUILD_CODE > 1000027 )); then
+            base="$tempdir/test-1000027"
+            mkdir -p "$base"
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15649068531/zip" > "$base/artifact.zip" &&
+              (cd "$base" && echo '5ebafaf8d591f159f295943ff7f13d90c48b57b941a52861a0472e70b9be5c4b  artifact.zip' | sha256sum --check &&
+              unzip -q artifact.zip Neliel-Android.apk SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt); then
+              python3 scripts/apk-delta.py "$base/Neliel-Android.apk" signed-output/Neliel-Android.apk signed-output/Neliel-from-1000027.delta.gz
+            else
+              echo "::warning::Signed test base 1000027 unavailable; no delta generated for that base"
+            fi
+          fi
       - name: Publish signed Android APK as direct download
         if: env.VITE_NELIEL_ANDROID_SIGNED == 'true'
         env:

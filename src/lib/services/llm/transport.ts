@@ -68,6 +68,8 @@ export interface ChatRequest extends LLMTarget {
 	/** Gets the reasoning so far whenever a thinking model streams more of it.
 	 *  Never called for providers that send no reasoning field. */
 	onReasoning?: (fullReasoning: string) => void;
+	/** Read-only preview; never executes a tool. Returns true if shown. */
+	onSpeechPreview?: (index: number, args: Record<string, unknown>) => boolean;
 }
 
 export interface JsonRequest extends LLMTarget {
@@ -166,7 +168,13 @@ export async function streamChat(
 		started = true;
 		onToolCall(...args);
 	});
-	return await withRetry(() => streamOnce(request, text, toolCall), {
+	const onSpeechPreview = request.onSpeechPreview;
+	const wire = onSpeechPreview ? { ...request, onSpeechPreview: (index: number, args: Record<string, unknown>) => {
+		const shown = onSpeechPreview(index, args);
+		if (shown) started = true;
+		return shown;
+	} } : request;
+	return await withRetry(() => streamOnce(wire, text, toolCall), {
 		signal: request.signal,
 		canRetry: () => !started,
 		onRetry: request.onRetry
@@ -360,22 +368,34 @@ async function streamDirect(
 	const toolCallBuffers: Map<number, ToolCallBuffer> = new Map();
 	const onReasoning = reasoningCollector(options.onReasoning);
 
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
+	let terminal = false;
+	try {
+		while (!terminal) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+			const lines = buffer.split('\n');
+			buffer = lines.pop() || '';
 
-		buffer += decoder.decode(value, { stream: true });
-		const lines = buffer.split('\n');
-		buffer = lines.pop() || '';
-
-		for (const line of lines) {
-			processStreamLine(line, onChunk, onReasoning, onToolCall, toolCallBuffers);
+			for (const line of lines) {
+				if (/^data:\s*\[DONE\]$/.test(line.trim())) {
+					terminal = true;
+					break;
+				}
+				processStreamLine(line, onChunk, onReasoning, onToolCall, toolCallBuffers, options.onSpeechPreview);
+			}
 		}
-	}
 
-	// Flush the decoder and any final line that arrived without a trailing newline
-	buffer += decoder.decode();
-	processStreamLine(buffer, onChunk, onReasoning, onToolCall, toolCallBuffers);
+		if (!terminal) {
+			// A provider may end its last SSE line without a trailing newline.
+			buffer += decoder.decode();
+			processStreamLine(buffer, onChunk, onReasoning, onToolCall, toolCallBuffers, options.onSpeechPreview);
+		}
+	} finally {
+		// Once [DONE] arrives, do not wait for a proxy to close the connection.
+		if (terminal) void reader.cancel().catch(() => {});
+		reader.releaseLock();
+	}
 
 	// Fire onToolCall for each collected tool call after the stream ends
 	emitToolCalls(toolCallBuffers, onToolCall);
@@ -387,14 +407,16 @@ function processStreamLine(
 	onChunk: (text: string) => void,
 	onReasoning: (text: string) => void,
 	onToolCall?: OnToolCall,
-	toolCallBuffers?: Map<number, ToolCallBuffer>
+	toolCallBuffers?: Map<number, ToolCallBuffer>,
+	onSpeechPreview?: ChatRequest['onSpeechPreview']
 ): void {
 	const trimmed = line.trim();
-	if (!trimmed || trimmed === 'data: [DONE]') return;
-	if (!trimmed.startsWith('data: ')) return;
+	if (!trimmed.startsWith('data:')) return;
+	const payload = trimmed.slice(5).trimStart();
+	if (!payload || payload === '[DONE]') return;
 
 	try {
-		const json = JSON.parse(trimmed.slice(6));
+		const json = JSON.parse(payload);
 		const failure = streamPayloadError(json);
 		if (failure) throw failure;
 
@@ -420,6 +442,14 @@ function processStreamLine(
 				if (tc.id && !buf.id) buf.id = tc.id;
 				if (tc.function?.name) buf.name += tc.function.name;
 				if (tc.function?.arguments) buf.args += tc.function.arguments;
+				if (onSpeechPreview && buf.name === 'speak_segment' && buf.args.trimEnd().endsWith('}')) {
+					try {
+						const args: unknown = JSON.parse(buf.args);
+						if (args && typeof args === 'object' && !Array.isArray(args)) {
+							onSpeechPreview(index, args as Record<string, unknown>);
+						}
+					} catch { /* Partial arguments are not ready. */ }
+				}
 				// Fire when the stop reason signals completion (stream end)
 			}
 		}

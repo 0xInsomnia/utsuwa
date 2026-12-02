@@ -233,7 +233,8 @@ export class VoiceOrchestrator {
 	private pipelineDone: Promise<void> = Promise.resolve();
 	private pipelineDoneResolved = true;
 	private pipelineErrors: unknown[] = [];
-	private detectorReady: Promise<void> = Promise.resolve();
+	private detectorReady: Promise<void> | null = null;
+	private pendingSpeechSegments: SpeechSegment[] = [];
 
 	// Limits parallel TTS synthesis requests (important for single-GPU diffusion models)
 	private synthesisLimiter = new Semaphore(Infinity);
@@ -280,18 +281,19 @@ export class VoiceOrchestrator {
 		this.bufferedStreamingSegments = [];
 		this.channel = new PipelineQueue();
 
-		// Kick off the on-demand detector load for this session's language pair.
-		// Kept as a field so the promise (and any later await) can never surface
-		// an unhandled rejection when the optional eld model fails to load.
+		// Loading the optional detector must not delay the chat request. Queue
+		// early speech until it is ready, and never replay it into a newer session.
 		if (options.enableAltLanguage === true && options.language) {
+			const session = this.pipelineAbort;
 			const languages = [options.language];
 			if (options.altLanguage) languages.push(options.altLanguage);
 			this.detectorReady = initLanguageDetector(languages).catch((err) => {
-				// Detection is best-effort: fall back to the declared language.
 				console.warn('[VoiceOrchestrator] language detector failed to load:', err);
+			}).then(() => {
+				if (this.pipelineAbort !== session || session.signal.aborted) return;
+				this.detectorReady = null;
+				for (const segment of this.pendingSpeechSegments.splice(0)) this.pushSegment(segment);
 			});
-		} else {
-			this.detectorReady = Promise.resolve();
 		}
 
 		// Apply provider-specific concurrency limit (e.g. OmniVoice = 2)
@@ -312,10 +314,6 @@ export class VoiceOrchestrator {
 			}
 		});
 
-		// Wait until the language detector is ready before callers start pushing
-		// segments. This avoids classifying the first chunk before ELD has loaded
-		// its subset for the active language pair.
-		await this.detectorReady;
 	}
 
 	/**
@@ -328,6 +326,10 @@ export class VoiceOrchestrator {
 		// Skip segments that contain only emoji, whitespace, or punctuation — these produce
 		// no meaningful speech but still incur full TTS generation overhead.
 		if (!getSpeakableText(segment.text)) return;
+		if (this.detectorReady) {
+			this.pendingSpeechSegments.push(segment);
+			return;
+		}
 
 		for (const seg of this.validateAndSplitSegment(segment)) {
 			this.enqueueSegment(seg);
@@ -403,6 +405,12 @@ export class VoiceOrchestrator {
 	 * Returns a promise that resolves when all audio has finished playing.
 	 */
 	endSession(): Promise<void> {
+		if (this.detectorReady) {
+			const session = this.pipelineAbort;
+			return this.detectorReady.then(() => {
+				if (this.pipelineAbort === session && !session?.signal.aborted) return this.endSession();
+			});
+		}
 		// Flush buffered streaming segments as one combined streaming call.
 		if (
 			this.bufferedStreamingSegments.length > 0 &&
@@ -428,6 +436,8 @@ export class VoiceOrchestrator {
 	interrupt(): void {
 		this.pipelineAbort?.abort();
 		this.pipelineAbort = null;
+		this.detectorReady = null;
+		this.pendingSpeechSegments = [];
 
 		this.synthesisLimiter.drainAndReset(Infinity);
 

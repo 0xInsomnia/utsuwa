@@ -3,7 +3,8 @@ export function readAppearanceObservation(entry: AppearanceObservation | null, r
 	return entry && entry.revision === revision && entry.provider === provider ? entry.text : '';
 }
 export function classifyAppearanceQuery(text: string) {
-	const q = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, ' ');
+	const q = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, ' ')
+		.replace(/\b(?:al top|top di gamma)\b/g, ' ');
 	const outfit = /\b(indoss\w*|vestit\w*|vestir\w*|abiti|abbigliamento|look|outfit|clothes|clothing|wear\w*|wardrobe|giacca|gonna|pantaloni|maglietta|camicia|scarpe|stivali|cappello|accessori|toglit\w*|rimett\w*|cambiati|costume|collana|orecchini|top)\b/.test(q);
 	const visual = /\b(capelli|acconciatura|frangia|occhi|iridi|viso|volto|labbra|carnagione|pelle|aspetto|fisico|corporatura|tatuagg\w*|avatar|pettinatura|hair|eyes|appearance|face|skin|hairstyle|body)\b/.test(q);
 	const self = /\b(tu|te|ti|sei|hai|tuo|tua|tuoi|tue|descriviti|guardati|vederti|vedi|your|you|yourself)\b/.test(q);

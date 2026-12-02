@@ -105,13 +105,14 @@ test('VRoid clothes inside the Body mesh are identified, changed and verified wi
 	expect(initial.items.find((i) => i.material === SKIN)?.category).toBe('anatomy');
 	await snap(page, 'wardrobe-before.png');
 
-	// The first relevant turn learns the parts visually once.
+	// Explicit known clothing can change while unknown parts are learned in the background.
 	const reply = await say(page, 'Togliti le scarpe');
 	const after = await wardrobe(page);
 	expect(after.drawn[SHOES]).toBe(false);
 	expect(after.drawn[SKIN]).toBe(true);
-	expect(after.items.find((i) => i.material === JACKET)).toMatchObject({ label: 'giacca da baseball', source: 'vision' });
-	expect(reply).toContain('sneakers nere');
+	await expect.poll(async () => (await wardrobe(page)).items.find((i) => i.material === JACKET), { timeout: 60_000 })
+		.toMatchObject({ label: 'giacca da baseball', source: 'vision' });
+	expect(reply).toMatch(/scarpe|sneakers nere/);
 	await snap(page, 'wardrobe-after-shoes.png');
 
 	// Small talk about the weather is not a wardrobe request: no planner call,

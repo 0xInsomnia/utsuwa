@@ -38,10 +38,10 @@ function createAnimationLibraryStore() {
 	const idleCandidates = $derived(entries.filter((e) => e.kind !== 'emote'));
 	let base = $state<BaseBehavior>({ idlePool: [], thinkingId: null });
 	const defaultIdles = [...BUILTIN_IDLES, ...NELIEL_ANIMATIONS.filter(e => e.kind === 'idle')];
-	let automaticBehavior = $state(browser ? localStorage.getItem('neliel-automatic-behavior') !== 'off' : true);
+	let automaticBehavior = $state(browser ? localStorage.getItem(STORAGE_INVENTORY.legacyLocalStorage.automaticBehavior) !== 'off' : true);
 	function setAutomaticBehavior(value: boolean) {
 		automaticBehavior = value;
-		if (browser) localStorage.setItem('neliel-automatic-behavior', value ? 'on' : 'off');
+		if (browser) localStorage.setItem(STORAGE_INVENTORY.legacyLocalStorage.automaticBehavior, value ? 'on' : 'off');
 	}
 	const idlePoolUrls = $derived(resolveIdlePool(base, idleCandidates, (automaticBehavior ? defaultIdles : BUILTIN_IDLES).map((e) => e.url)));
 	const thinkingUrl = $derived(base.thinkingId ? (entries.find((e) => e.id === base.thinkingId)?.url ?? null) : null);

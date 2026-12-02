@@ -19,6 +19,7 @@ function sourceFiles(dir: string): string[] {
 test('every localforage store and localStorage key in the inventory is a clear target', () => {
 	const keys = [
 		...Object.values(STORAGE_INVENTORY.localStorage),
+		...Object.values(STORAGE_INVENTORY.legacyLocalStorage),
 		`${STORAGE_INVENTORY.localStorageModulePrefix}vision`,
 		'someone-elses-key'
 	];

@@ -27,6 +27,7 @@ export const STORAGE_INVENTORY = {
 		// Read before hydration by src/app.html, which can't import this
 		colorMode: 'colorMode'
 	},
+	legacyLocalStorage: { automaticBehavior: 'neliel-automatic-behavior' },
 	localStorageModulePrefix: 'utsuwa-module-',
 	// One entry per VRM structure signature: what the app learned about its parts.
 	wardrobePrefix: 'utsuwa-wardrobe-v3:',
@@ -48,7 +49,7 @@ export function listClearTargets(localStorageKeys: Iterable<string>): ClearTarge
 	return {
 		localforage: Object.values(STORAGE_INVENTORY.localforage),
 		localStorage: [...localStorageKeys].filter(
-			(key) => key.startsWith('utsuwa-') || key === STORAGE_INVENTORY.localStorage.colorMode
+			(key) => key.startsWith('utsuwa-') || key === STORAGE_INVENTORY.localStorage.colorMode || key === STORAGE_INVENTORY.legacyLocalStorage.automaticBehavior
 		)
 	};
 }

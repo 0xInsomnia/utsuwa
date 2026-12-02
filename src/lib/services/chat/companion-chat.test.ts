@@ -926,6 +926,90 @@ test('companion chat preserves native speech across direct and hosted state bloc
 			fixtures.chatDraftStore.draft = ''; fixtures.chatDraftStore.pending.length = 0;
 		};
 
+		await t.test('a native speech phrase becomes visible before the direct provider closes its stream', { timeout: 5000 }, async (t) => {
+			await drainPostTurn(); resetTurn(); latest = '';
+			direct = true; llmProvider = 'openai-compatible'; speechEnabled = true;
+			let finish!: () => void;
+			const hold = new Promise<void>(resolve => { finish = resolve; });
+			const args = JSON.stringify({ text: 'Ciao Andre.', language: 'en' });
+			const part = (fragment: string, first: boolean) => 'data: ' + JSON.stringify({
+				choices: [{ delta: { tool_calls: [{ index: 0, ...(first ? { id: 'speech_1', type: 'function' } : {}),
+					function: { ...(first ? { name: 'speak_segment' } : {}), arguments: fragment } }] } }]
+			}) + '\n\n';
+			const shown: string[] = [];
+			t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+				start(controller) {
+					const encoder = new TextEncoder();
+					controller.enqueue(encoder.encode(part(args.slice(0, 9), true)));
+					controller.enqueue(encoder.encode(part(args.slice(9), false)));
+					void hold.then(() => {
+						controller.enqueue(encoder.encode(sse(state) + 'data: [DONE]\n\n'));
+						controller.close();
+					});
+				}
+			}), { headers: { 'Content-Type': 'text/event-stream' } }));
+			let appeared!: () => void;
+			const preview = new Promise<void>(resolve => { appeared = resolve; });
+			const turn = sendCompanionMessage('Ciao', [], {
+				...hooks, setLatestResponse: (text: string) => { latest = text; shown.push(text); if (text === 'Ciao Andre.') appeared(); }
+			});
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				await Promise.race([preview, new Promise<never>((_, reject) => {
+					timer = setTimeout(() => reject(new Error('Speech preview did not arrive before EOF')), 1000);
+				})]);
+				assert.equal(chatStore.isLoading, true);
+				assert.deepEqual(spoken, [], 'speech is only previewed, not executed twice');
+			} finally {
+				clearTimeout(timer);
+				finish();
+				await turn;
+				await drainPostTurn();
+			}
+			assert.equal(latest, 'Ciao Andre.');
+			assert.equal(spoken.length, 1);
+			assert.ok(shown.every(text => !text.includes('speech_1') && !text.includes('speak_segment')));
+		});
+
+		await t.test('slow MCP discovery cannot hold ordinary text for its network timeout', { timeout: 5000 }, async (t) => {
+			await drainPostTurn(); resetTurn(); latest = '';
+			direct = true; llmProvider = 'openai-compatible'; speechEnabled = false;
+			const mcp = fixtures.mcpStore as unknown as { servers: unknown[]; ensureTools: () => Promise<void> };
+			const oldServers = mcp.servers;
+			const oldDiscover = mcp.ensureTools;
+			mcp.servers = [{ enabled: true, id: 'offline' }];
+			let finished = false;
+			let release!: () => void;
+			const hold = new Promise<void>(resolve => { release = resolve; });
+			mcp.ensureTools = async () => { await hold; finished = true; };
+			t.mock.method(globalThis, 'fetch', async () => {
+				assert.equal(finished, false);
+				return new Response(sse('Ciao' + state) + 'data: [DONE]\n\n');
+			});
+			try {
+				await sendCompanionMessage('Ciao', [], hooks);
+				assert.equal(latest, 'Ciao');
+			} finally {
+				release(); mcp.servers = oldServers; mcp.ensureTools = oldDiscover;
+				await drainPostTurn();
+			}
+		});
+
+		await t.test('a terminal SSE packet completes the turn even if the proxy keeps the connection open', { timeout: 5000 }, async (t) => {
+			await drainPostTurn(); resetTurn(); latest = '';
+			direct = true; llmProvider = 'openai-compatible'; speechEnabled = false;
+			let cancelled = false;
+			const data = sse('Ciao' + state).replace('data: ', 'data:') + 'data:[DONE]\n\n';
+			t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+				start(controller) { controller.enqueue(new TextEncoder().encode(data)); },
+				cancel() { cancelled = true; }
+			}), { headers: { 'Content-Type': 'text/event-stream' } }));
+			await sendCompanionMessage('Ciao', [], hooks, { stallTimeoutMs: 200 });
+			assert.equal(latest, 'Ciao');
+			assert.equal(cancelled, true);
+			assert.equal(chatStore.isLoading, false);
+		});
+
 		await t.test('the direct transport rejects instead of resolving silently when the key is missing', async () => {
 			direct = true;
 			await assert.rejects(

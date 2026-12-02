@@ -403,7 +403,7 @@ test('memory budget defaults are used when contextSize is unset', () => {
 			content: `turn ${i}`,
 			createdAt: new Date()
 		})) as Array<{ id: number; role: 'user' | 'assistant'; content: string; createdAt: Date }>,
-		relevantFacts: Array.from({ length: 8 }, (_, i) => ({
+		relevantFacts: Array.from({ length: 12 }, (_, i) => ({
 			id: i,
 			content: `fact ${i}`,
 			category: 'user' as const,
@@ -420,7 +420,7 @@ test('memory budget defaults are used when contextSize is unset', () => {
 	const turns = (prompt.match(/turn \d+/g) || []).length;
 	const facts = (prompt.match(/fact \d+/g) || []).length;
 	assert.equal(turns, 6, 'default keeps 6 recent turns');
-	assert.equal(facts, 5, 'default keeps 5 facts');
+	assert.equal(facts, 10, 'default keeps 10 facts');
 });
 
 test('truncateMessagesToContext drops an oversized older message instead of keeping it', () => {

@@ -5,9 +5,12 @@
 	import { createFetchSignature } from '$lib/stores/ai-services-settings-logic';
 	import LlmSettings from '$lib/components/settings/LlmSettings.svelte';
 	import ProviderConnectionSettings from '$lib/components/settings/ProviderConnectionSettings.svelte';
+	import { getLastChatTiming } from '$lib/services/chat/latency-report';
 	import '../settings-page.css';
 
 	const state = createLlmSettingsState();
+	const timing = getLastChatTiming();
+	const seconds = (value: number | undefined) => value === undefined ? '—' : (value / 1000).toFixed(2) + ' s';
 	const visionState = createLlmSettingsState('vision');
 
 	// Fetch local LLM models automatically when the endpoint changes.
@@ -42,4 +45,11 @@
 	<LlmSettings {state} />
 	<LlmSettings state={visionState} />
 	<ProviderConnectionSettings />
+	{#if timing}
+		<details>
+			<summary>Tempi dell’ultima risposta</summary>
+			<p>Da Invia: richiesta {seconds(timing.requestMs)} · primo dato {seconds(timing.firstOutputMs)} · primo testo {seconds(timing.firstVisibleMs)} · totale {seconds(timing.totalMs)}.</p>
+			<p>Misurati in questa sessione. Il primo dato può essere ragionamento o testo. Nessun contenuto viene salvato.</p>
+		</details>
+	{/if}
 </div>

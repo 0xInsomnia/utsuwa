@@ -167,7 +167,7 @@ function buildOmniVoiceLayer(ctx: PromptContext): string | null {
 	if (ctx.ttsToolCalling === true) {
 		const altToolRules = altEnabled
 			? `
-- ${altLang} words/phrases get their own speak_segment call with language "${altLang}" — even single words. Prefer a short phrase, or include the article/function word where the language needs one; never a bare word alone. Explain around them in ${primaryLang} calls.`
+- ${altLang} words/phrases get their own speak_segment call with language "${altLang}" — even single words. Prefer a short phrase, or include the article/function word where the language needs one; never a bare word alone. Explain around them using the language of the current conversation.`
 			: '';
 		return `<speech_output_control>
 You control your spoken reply with native tool calls. Primary language: "${primaryLang}".
@@ -175,8 +175,9 @@ You control your spoken reply with native tool calls. Primary language: "${prima
 Rules:
 - Your entire spoken reply is a sequence of speak_segment calls: one short natural phrase per call, in the order it should be spoken.
 - NEVER write speak(), pause() or gesture() commands into plain text, and never quote them — plain text outside tool calls is not spoken.
-- language is REQUIRED on every speak_segment call: use "${primaryLang}" unless the phrase is${altEnabled ? ` in ${altLang}` : ' in the alternative language'}.
+- language is REQUIRED on every speak_segment call: use the supported voice tag matching the phrase when possible, otherwise use "${primaryLang}" without translating the phrase.
 - For a short silent pause use the pause_segment tool; for a small gesture use the gesture_segment tool.
+- Reply in the latest user message’s language unless the user asks otherwise. The voice tags are synthesis settings, not instructions to translate the words.
 - Group same-language words into one natural phrase per call.
 - No quote marks inside text.
 ${altToolRules}
@@ -201,6 +202,7 @@ Commands:
 
 Rules:
 - EVERYTHING in speak() calls — no plain text outside them.
+- Reply in the latest user message’s language unless the user asks otherwise. The voice tags are synthesis settings, not instructions to translate the words.
 - Group same-language words into one natural phrase per call.
 - No quote marks inside text.
 ${altRules}

@@ -31,11 +31,9 @@ function createChatStore() {
 
 	function updateLastMessage(content: string) {
 		const last = messages[messages.length - 1];
-		if (last && last.role === 'assistant') {
-			// Runs per streamed chunk: replace only the last element instead of
-			// rebuilding the whole array on every token
-			messages = [...messages.slice(0, -1), { ...last, content }];
-		}
+		// $state tracks this exact field; replacing the whole history on each
+		// streamed fragment forces long chats to repeatedly rebuild their list.
+		if (last?.role === 'assistant' && last.content !== content) last.content = content;
 	}
 
 	function setLoading(loading: boolean) {

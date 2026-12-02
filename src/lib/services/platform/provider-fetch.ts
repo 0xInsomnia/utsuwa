@@ -15,9 +15,9 @@ import { STORAGE_INVENTORY } from '../../db/storage-inventory.ts';
 export type ProviderConnection = 'auto' | 'webview' | 'native';
 const PROVIDER_CONNECTION_KEY = STORAGE_INVENTORY.localStorage.providerConnection;
 
-// Verified to answer browser preflights with Access-Control-Allow-Origin: *
-// and Access-Control-Allow-Headers: * (Authorization included in Chromium).
-const CORS_FRIENDLY_HOSTS = new Set(['api.venice.ai']);
+// These HTTPS hosts support browser requests. Keep the existing native
+// fallback for network/CORS failures, or when Nativo is explicitly selected.
+const CORS_FRIENDLY_HOSTS = new Set(['api.venice.ai', 'openrouter.ai']);
 // Hosts the WebView could not reach this session: straight to the plugin.
 const webviewFailed = new Set<string>();
 
